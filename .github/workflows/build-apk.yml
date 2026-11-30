@@ -36,7 +36,7 @@ jobs:
       - name: Generate Android project
         run: flutter create . --project-name mobile_webview --platforms=android --org com.kabalequality
 
-      - name: Set app display name
+      - name: Configure app label and release network permissions
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -46,7 +46,18 @@ jobs:
           s, count = re.subn(r'android:label="[^"]*"', 'android:label="KabaleQuality"', s, count=1)
           if count != 1:
               raise SystemExit("Could not find Android app label in AndroidManifest.xml")
+          permissions = [
+              '    <uses-permission android:name="android.permission.INTERNET" />',
+              '    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />',
+          ]
+          for permission in permissions:
+              name = re.search(r'android:name="([^"]+)"', permission).group(1)
+              if name not in s:
+                  s, inserted = re.subn(r'(<manifest\\b[^>]*>)', r'\\1\\n' + permission, s, count=1)
+                  if inserted != 1:
+                      raise SystemExit("Could not add Android network permissions")
           p.write_text(s)
+          print(p.read_text())
           PY
 
       - name: Install dependencies
