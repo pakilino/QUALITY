@@ -60,6 +60,38 @@ jobs:
           print(p.read_text())
           PY
 
+      - name: Generate KabaleQuality launcher icons
+        run: |
+          python3 -m pip install --user Pillow
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          import xml.etree.ElementTree as ET
+
+          root = Path('android/app/src/main/res')
+          source = Path('assets/kabalequality-icon.jpg')
+          if not source.exists():
+              raise SystemExit('KabaleQuality launcher logo is missing')
+          image = Image.open(source).convert('RGBA')
+          sizes = {'mipmap-mdpi':48,'mipmap-hdpi':72,'mipmap-xhdpi':96,'mipmap-xxhdpi':144,'mipmap-xxxhdpi':192}
+          for folder, size in sizes.items():
+              target = root / folder
+              target.mkdir(parents=True, exist_ok=True)
+              image.resize((size,size), Image.Resampling.LANCZOS).save(target / 'ic_launcher.png')
+              image.resize((size,size), Image.Resampling.LANCZOS).save(target / 'ic_launcher_round.png')
+          foreground = root / 'drawable-nodpi'
+          foreground.mkdir(parents=True, exist_ok=True)
+          image.resize((432,432), Image.Resampling.LANCZOS).save(foreground / 'kabalequality_foreground.png')
+          adaptive = root / 'mipmap-anydpi-v26'
+          adaptive.mkdir(parents=True, exist_ok=True)
+          (adaptive / 'ic_launcher.xml').write_text('''<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n    <background android:drawable="@color/kabalequality_icon_background" />\n    <foreground android:drawable="@drawable/kabalequality_foreground" />\n</adaptive-icon>\n''')
+          (adaptive / 'ic_launcher_round.xml').write_text((adaptive / 'ic_launcher.xml').read_text())
+          colors = root / 'values'
+          colors.mkdir(parents=True, exist_ok=True)
+          (colors / 'kabalequality_icon_colors.xml').write_text('''<?xml version="1.0" encoding="utf-8"?>\n<resources><color name="kabalequality_icon_background">#0739D5</color></resources>\n''')
+          print('KabaleQuality launcher icons generated; Flutter defaults replaced.')
+          PY
+
       - name: Install dependencies
         run: flutter pub get
 
