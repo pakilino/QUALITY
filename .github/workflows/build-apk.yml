@@ -53,7 +53,7 @@ jobs:
           for permission in permissions:
               name = re.search(r'android:name="([^"]+)"', permission).group(1)
               if name not in s:
-                  s, inserted = re.subn(r'(<manifest\\b[^>]*>)', r'\\1\\n' + permission, s, count=1)
+                  s, inserted = re.subn(r'(<manifest\b[^>]*>)', r'\1\n' + permission, s, count=1)
                   if inserted != 1:
                       raise SystemExit("Could not add Android network permissions")
           p.write_text(s)
