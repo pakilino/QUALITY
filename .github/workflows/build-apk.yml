@@ -28,15 +28,18 @@ jobs:
           cache: true
 
       - name: Generate Android project
-        run: flutter create . --platforms=android --org com.kabalequality
+        run: flutter create . --project-name mobile_webview --platforms=android --org com.kabalequality
 
       - name: Set app display name
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
           p = Path("android/app/src/main/AndroidManifest.xml")
           s = p.read_text()
-          s = s.replace('android:label="kabale_quality_school"', 'android:label="KabaleQuality"')
+          s, count = re.subn(r'android:label="[^"]*"', 'android:label="KabaleQuality"', s, count=1)
+          if count != 1:
+              raise SystemExit("Could not find Android app label in AndroidManifest.xml")
           p.write_text(s)
           PY
 
