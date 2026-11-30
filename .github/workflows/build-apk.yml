@@ -109,8 +109,8 @@ jobs:
       - name: Publish APK in GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.1
-          name: KabaleQuality v1.0.1
+          tag_name: v1.0.2
+          name: KabaleQuality v1.0.2
           files: mobile-webview/build/app/outputs/flutter-apk/app-release.apk
           fail_on_unmatched_files: true
           make_latest: true
