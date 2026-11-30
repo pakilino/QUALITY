@@ -30,7 +30,6 @@ class SchoolWebView extends StatefulWidget {
 
 class _SchoolWebViewState extends State<SchoolWebView> {
   late final WebViewController controller;
-  int progress = 0;
   bool failed = false;
 
   @override
@@ -38,16 +37,10 @@ class _SchoolWebViewState extends State<SchoolWebView> {
     super.initState();
     controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(const Color(0xfff5f7fa))
+      ..setBackgroundColor(Colors.white)
       ..setNavigationDelegate(NavigationDelegate(
-        onProgress: (value) {
-          if (mounted) setState(() => progress = value);
-        },
         onPageStarted: (_) {
-          if (mounted) setState(() { failed = false; progress = 0; });
-        },
-        onPageFinished: (_) {
-          if (mounted) setState(() => progress = 100);
+          if (mounted) setState(() => failed = false);
         },
         onWebResourceError: (error) {
           if (error.isForMainFrame == true && mounted) {
@@ -75,45 +68,30 @@ class _SchoolWebViewState extends State<SchoolWebView> {
           }
         },
         child: Scaffold(
+          backgroundColor: Colors.white,
           body: SafeArea(
-            child: Stack(children: [
-              WebViewWidget(controller: controller),
-              if (progress < 100 && !failed)
-                Align(
-                  alignment: Alignment.topCenter,
-                  child: LinearProgressIndicator(
-                    value: progress == 0 ? null : progress / 100,
-                  ),
-                ),
-              if (failed)
-                ColoredBox(
-                  color: const Color(0xfff5f7fa),
-                  child: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(28),
-                      child: Column(mainAxisSize: MainAxisSize.min, children: [
-                        const Icon(Icons.cloud_off_outlined, size: 54),
-                        const SizedBox(height: 16),
-                        const Text(
-                          'Unable to connect',
-                          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+            child: Stack(
+              children: [
+                WebViewWidget(controller: controller),
+                if (failed)
+                  const Positioned.fill(
+                    child: ColoredBox(
+                      color: Colors.white,
+                      child: Center(
+                        child: Text(
+                          'Connection failed',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Colors.black87,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
-                        const SizedBox(height: 8),
-                        const Text('Check your internet connection and try again.'),
-                        const SizedBox(height: 20),
-                        FilledButton.icon(
-                          onPressed: () {
-                            setState(() { failed = false; progress = 0; });
-                            controller.reload();
-                          },
-                          icon: const Icon(Icons.refresh),
-                          label: const Text('Retry'),
-                        ),
-                      ]),
+                      ),
                     ),
                   ),
-                ),
-            ]),
+              ],
+            ),
           ),
         ),
       );
