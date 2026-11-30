@@ -50,12 +50,12 @@ jobs:
               '    <uses-permission android:name="android.permission.INTERNET" />',
               '    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />',
           ]
-          for permission in permissions:
-              name = re.search(r'android:name="([^"]+)"', permission).group(1)
-              if name not in s:
-                  s, inserted = re.subn(r'(<manifest\b[^>]*>)', r'\1\n' + permission, s, count=1)
-                  if inserted != 1:
-                      raise SystemExit("Could not add Android network permissions")
+          marker = "    <application"
+          if marker not in s:
+              raise SystemExit("Could not find application element in AndroidManifest.xml")
+          missing = [item for item in permissions if item.split('android:name="')[1].split('"')[0] not in s]
+          if missing:
+              s = s.replace(marker, "\\n".join(missing) + "\\n" + marker, 1)
           p.write_text(s)
           print(p.read_text())
           PY
