@@ -454,7 +454,7 @@ class _SchoolWebViewState extends State<SchoolWebView> {
                   color: const Color(0xfff2f4f8),
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
                   child: const Text(
-                    'Version: v1.0.0  |  Developer: ED TECH SOLUTIONS',
+                    'Version: v1. 0.1  |  Developer: ED TECH SOLUTIONS',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: Color(0xff394150),
