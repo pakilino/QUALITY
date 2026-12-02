@@ -309,10 +309,13 @@ class _SchoolWebViewState extends State<SchoolWebView> {
       final release = jsonDecode(response.body) as Map<String, dynamic>;
       final latestTag = (release['tag_name'] as String? ?? '').replaceFirst(RegExp(r'^v'), '');
       final assets = release['assets'] as List<dynamic>? ?? const [];
-      final apkAsset = assets.cast<Map<String, dynamic>?>().firstWhere(
-            (asset) => asset?['name'] == 'app-release.apk',
-            orElse: () => null,
-          );
+      Map<String, dynamic>? apkAsset;
+      for (final asset in assets) {
+        if (asset is Map && asset['name'] == 'app-release.apk') {
+          apkAsset = Map<String, dynamic>.from(asset);
+          break;
+        }
+      }
       final downloadUrl = apkAsset?['browser_download_url'] as String?;
       if (latestTag.isEmpty || downloadUrl == null || downloadUrl.isEmpty) return;
 
