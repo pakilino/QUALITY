@@ -315,7 +315,7 @@ class _SchoolWebViewState extends State<SchoolWebView> {
                   color: appBlue,
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
                   child: const Text(
-                    'KABALE QUALITY PRIMARY SCHOOL MANAGEMENT SYSTEM',
+                    'Kabale Quality Primary School\nManagement system',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: Colors.white,
@@ -371,7 +371,7 @@ class _SchoolWebViewState extends State<SchoolWebView> {
                   color: const Color(0xfff2f4f8),
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
                   child: const Text(
-                    'Version: v1.0.6  |  Developer: ED TECH SOLUTIONS',
+                    'Version: v1.0.0  |  Developer: ED TECH SOLUTIONS',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: Color(0xff394150),
