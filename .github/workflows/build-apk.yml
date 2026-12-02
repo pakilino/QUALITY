@@ -121,7 +121,7 @@ jobs:
         run: |
           cp source/app-release.apk com.kabale.quality.primary.school.apk
           original="$(sha256sum source/app-release.apk | cut -d ' ' -f 1)"
-          renamed="$(sha256sum com.kabale.quality.primary.school.28.apk | cut -d ' ' -f 1)"
+          renamed="$(sha256sum com.kabale.quality.primary.school.apk | cut -d ' ' -f 1)"
           test "$original" = "$renamed"
           echo "Verified identical SHA-256: $renamed"
       - name: Upload renamed APK as workflow artifact
