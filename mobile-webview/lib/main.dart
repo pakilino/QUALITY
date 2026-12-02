@@ -105,14 +105,29 @@ class _SchoolWebViewState extends State<SchoolWebView> {
           const send = (data) => {
             try { NativeActions.postMessage(JSON.stringify(data)); } catch (_) {}
           };
-          const sendBlob = (blob, filename) => {
+          const sendBlob = (blob, filename, forcePrint = false) => {
             const reader = new FileReader();
-            reader.onload = () => send({
-              type: 'download', filename: filename || 'export',
-              data: String(reader.result || '').split(',')[1] || ''
-            });
+            reader.onload = () => {
+              const isPdf = forcePrint || blob.type === 'application/pdf' ||
+                /\.pdf(?:$|[?#])/i.test(filename || '');
+              send({
+                type: isPdf ? 'printPdf' : 'download',
+                filename: filename || 'export',
+                data: String(reader.result || '').split(',')[1] || ''
+              });
+            };
             reader.onerror = () => send({type: 'error', message: 'Could not read exported file.'});
             reader.readAsDataURL(blob);
+          };
+          const fetchPopupDocument = async (url) => {
+            try {
+              const response = await fetch(url, {credentials: 'include'});
+              if (!response.ok) throw new Error('Could not open PDF');
+              const blob = await response.blob();
+              sendBlob(blob, 'KabaleQuality_Report.pdf', blob.type === 'application/pdf');
+            } catch (_) {
+              send({type: 'open', url: String(url)});
+            }
           };
           const fetchDownload = async (url, filename) => {
             try {
@@ -131,7 +146,7 @@ class _SchoolWebViewState extends State<SchoolWebView> {
           const oldOpen = window.open;
           window.open = function(url, name, features) {
             if (url && url !== 'about:blank') {
-              if (/^(blob:|data:)/i.test(String(url))) fetchDownload(url, 'export');
+              if (/^(blob:|data:)/i.test(String(url))) fetchPopupDocument(url);
               else send({type: 'open', url: String(url)});
               return null;
             }
@@ -148,7 +163,7 @@ class _SchoolWebViewState extends State<SchoolWebView> {
                 get href() { return this._href; },
                 set href(v) {
                   this._href = String(v);
-                  if (this._href) fetchDownload(this._href, 'export');
+                  if (this._href) fetchPopupDocument(this._href);
                 }
               };
               return {
@@ -183,6 +198,15 @@ class _SchoolWebViewState extends State<SchoolWebView> {
             dialogTitle: 'Save exported file',
             fileName: filename.isEmpty ? 'export' : filename,
             bytes: Uint8List.fromList(base64Decode(encoded)),
+          );
+          break;
+        case 'printPdf':
+          final encodedPdf = data['data'] as String? ?? '';
+          if (encodedPdf.isEmpty) return;
+          final pdfBytes = Uint8List.fromList(base64Decode(encodedPdf));
+          await Printing.layoutPdf(
+            name: 'KabaleQuality_Report.pdf',
+            onLayout: (_) async => pdfBytes,
           );
           break;
         case 'print':
