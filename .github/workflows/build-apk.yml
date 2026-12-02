@@ -98,8 +98,8 @@ jobs:
       - name: Publish APK in GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.6
-          name: KabaleQuality v1.0.6
+          tag_name: v1.0.0
+          name: KabaleQuality v1.0.0
           files: mobile-webview/build/app/outputs/flutter-apk/app-release.apk
           overwrite_files: true
           fail_on_unmatched_files: true
@@ -119,15 +119,15 @@ jobs:
           path: source
       - name: Rename APK and verify bytes are unchanged
         run: |
-          cp source/app-release.apk kabale.quality.primary.school.v1.0.6.apk
+          cp source/app-release.apk kabale.quality.primary.school.v1.0.0.apk
           original="$(sha256sum source/app-release.apk | cut -d ' ' -f 1)"
-          renamed="$(sha256sum kabale.quality.primary.school.v1.0.6.apk | cut -d ' ' -f 1)"
+          renamed="$(sha256sum kabale.quality.primary.school.v1.0.0.apk | cut -d ' ' -f 1)"
           test "$original" = "$renamed"
           echo "Verified identical SHA-256: $renamed"
       - name: Upload renamed APK as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: kabale.quality.primary.school.v1.0.6
-          path: kabale.quality.primary.school.v1.0.6.apk
+          name: kabale.quality.primary.school.v1.0.0
+          path: kabale.quality.primary.school.v1.0.0.apk
           if-no-files-found: error
           retention-days: 90
