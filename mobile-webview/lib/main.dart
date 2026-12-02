@@ -401,19 +401,117 @@ class _SchoolWebViewState extends State<SchoolWebView> {
 
   Future<void> _downloadAndOpenUpdate(String url, String version) async {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Downloading update...')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Downloading update...')),
+    );
+
+    final client = http.Client();
+    File? partialFile;
     try {
-      final response = await http.get(Uri.parse(url)).timeout(const Duration(minutes: 3));
-      if (response.statusCode != 200 || response.bodyBytes.isEmpty) throw Exception('APK download failed');
+      final request = http.Request('GET', Uri.parse(url))
+        ..followRedirects = true
+        ..headers.addAll(const {
+          'Accept': 'application/vnd.android.package-archive',
+          'Cache-Control': 'no-cache',
+          'User-Agent': 'KabaleQuality-Android-App',
+        });
+
+      final response = await client.send(request).timeout(
+        const Duration(minutes: 3),
+      );
+      if (response.statusCode != 200) {
+        throw Exception('GitHub APK download returned HTTP ${response.statusCode}');
+      }
+
+      final contentType = response.headers['content-type']?.toLowerCase() ?? '';
+      if (contentType.contains('text/html') || contentType.contains('application/json')) {
+        throw Exception('GitHub returned a web page instead of the APK file');
+      }
+
       final directory = await getTemporaryDirectory();
-      final file = File(directory.path + '/kabale-quality-v' + version + '.apk');
-      await file.writeAsBytes(response.bodyBytes, flush: true);
-      final result = await OpenFilex.open(file.path, type: 'application/vnd.android.package-archive');
-      if (result.type != ResultType.done && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('APK downloaded, but Android could not open the installer: ' + result.message)));
+      final file = File(
+        directory.path + '/kabale-quality-v' + version + '.apk',
+      );
+      partialFile = File(file.path + '.part');
+      if (await partialFile.exists()) await partialFile.delete();
+
+      final sink = partialFile.openWrite();
+      var receivedBytes = 0;
+      try {
+        await for (final chunk in response.stream) {
+          sink.add(chunk);
+          receivedBytes += chunk.length;
+        }
+        await sink.flush();
+      } finally {
+        await sink.close();
+      }
+
+      if (receivedBytes < 4) {
+        throw Exception('The downloaded APK is empty or incomplete');
+      }
+      if (response.contentLength != null &&
+          receivedBytes != response.contentLength) {
+        throw Exception(
+          'Incomplete APK download: received $receivedBytes of ${response.contentLength} bytes',
+        );
+      }
+
+      final check = await partialFile.open();
+      final signature = await check.read(4);
+      await check.close();
+      if (signature.length != 4 ||
+          signature[0] != 0x50 ||
+          signature[1] != 0x4b) {
+        throw Exception('The downloaded file is not a valid APK archive');
+      }
+
+      if (await file.exists()) await file.delete();
+      final completedFile = await partialFile.rename(file.path);
+      partialFile = null;
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Download complete. Opening Android installer...')),
+      );
+
+      final result = await OpenFilex.open(
+        completedFile.path,
+        type: 'application/vnd.android.package-archive',
+      );
+
+      if (!mounted) return;
+      if (result.type == ResultType.done) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Android installer opened. Tap Install to finish updating the app.'),
+            duration: Duration(seconds: 6),
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'APK saved, but Android did not open the installer: ${result.message}. Check that this app is allowed to install unknown apps in Android Settings.',
+            ),
+            duration: const Duration(seconds: 10),
+          ),
+        );
       }
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Update failed: ' + error.toString())));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Update failed: $error'),
+            duration: const Duration(seconds: 8),
+          ),
+        );
+      }
+    } finally {
+      client.close();
+      if (partialFile != null && await partialFile.exists()) {
+        await partialFile.delete();
+      }
     }
   }
   Future<bool> handleBack() async {
@@ -504,7 +602,7 @@ class _SchoolWebViewState extends State<SchoolWebView> {
                   color: const Color(0xfff2f4f8),
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
                   child: const Text(
-                    'Version: v1. 0.7  |  Developer: ED TECH SOLUTIONS',
+                    'Version: v1. 0.8  |  Developer: ED TECH SOLUTIONS',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: Color(0xff394150),
