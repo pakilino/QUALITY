@@ -325,7 +325,31 @@ class _SchoolWebViewState extends State<SchoolWebView> {
       }
 
       final info = await PackageInfo.fromPlatform();
-      if (_compareVersions(latestTag, info.version) <= 0 || !mounted) return;
+      if (!mounted) return;
+
+      final versionComparison = _compareVersions(latestTag, info.version);
+      if (versionComparison <= 0) {
+        final isLatestVersion = versionComparison == 0;
+        await showDialog<void>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: Text(isLatestVersion ? 'You are up to date' : 'App version is current'),
+            content: Text(
+              isLatestVersion
+                  ? 'You are using the latest version (v' + info.version + ').'
+                  : 'Installed version v' + info.version +
+                      ' is newer than the latest published release (v' + latestTag + ').',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('OK'),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
 
       await showDialog<void>(
         context: context,
@@ -480,7 +504,7 @@ class _SchoolWebViewState extends State<SchoolWebView> {
                   color: const Color(0xfff2f4f8),
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
                   child: const Text(
-                    'Version: v1. 0.5  |  Developer: ED TECH SOLUTIONS',
+                    'Version: v1. 0.7  |  Developer: ED TECH SOLUTIONS',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: Color(0xff394150),
