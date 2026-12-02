@@ -1,7 +1,7 @@
 name: kabale_quality_school
 description: Android app for KabaleQuality school management system
 publish_to: 'none'
-version: 1.0.5+6
+version: 1.0.6+7
 environment:
   sdk: '>=3.3.0 <4.0.0'
 dependencies:
