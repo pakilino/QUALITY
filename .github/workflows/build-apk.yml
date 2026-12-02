@@ -85,6 +85,58 @@ jobs:
           colors.mkdir(parents=True, exist_ok=True)
           (colors / 'kabalequality_icon_colors.xml').write_text('''<?xml version="1.0" encoding="utf-8"?>\n<resources><color name="kabalequality_icon_background">#0739D5</color></resources>\n''')
           PY
+      - name: Configure permanent Android release signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_BASE64" || { echo "Missing ANDROID_KEYSTORE_BASE64 secret"; exit 1; }
+          test -n "$KEYSTORE_PASSWORD" || { echo "Missing ANDROID_KEYSTORE_PASSWORD secret"; exit 1; }
+          test -n "$KEY_ALIAS" || { echo "Missing ANDROID_KEY_ALIAS secret"; exit 1; }
+          test -n "$KEY_PASSWORD" || { echo "Missing ANDROID_KEY_PASSWORD secret"; exit 1; }
+          echo "$KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+          cat > android/key.properties <<EOF
+          storePassword=$KEYSTORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
+          storeFile=upload-keystore.jks
+          EOF
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("android/app/build.gradle")
+          s = p.read_text()
+          props = """def keystoreProperties = new Properties()
+          def keystorePropertiesFile = rootProject.file('key.properties')
+          keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+
+          """
+          match = re.search(r"(?s)(plugins\\s*\\{.*?\\}\\s*)", s)
+          if not match:
+              raise SystemExit("Could not locate Gradle plugins block")
+          s = s[:match.end()] + "\\n" + props + s[match.end():]
+          block = """    signingConfigs {
+                  release {
+                      keyAlias keystoreProperties['keyAlias']
+                      keyPassword keystoreProperties['keyPassword']
+                      storeFile file(keystoreProperties['storeFile'])
+                      storePassword keystoreProperties['storePassword']
+                  }
+              }
+
+          """
+          marker = "    buildTypes {"
+          if marker not in s:
+              raise SystemExit("Could not locate Gradle buildTypes block")
+          s = s.replace(marker, block + marker, 1)
+          s, count = re.subn(r"signingConfig\\s*=\\s*signingConfigs\\.debug", "signingConfig = signingConfigs.release", s, count=1)
+          if count != 1:
+              raise SystemExit("Could not replace generated debug signing configuration")
+          p.write_text(s)
+          PY
       - name: Install dependencies
         run: flutter pub get
       - name: Read app version
