@@ -143,13 +143,19 @@ class _SchoolWebViewState extends State<SchoolWebView> {
                 writeln: (v) => { html += String(v) + '\n'; },
                 close: () => {}
               };
+              const popupLocation = {
+                _href: '',
+                get href() { return this._href; },
+                set href(v) {
+                  this._href = String(v);
+                  if (this._href) fetchDownload(this._href, 'export');
+                }
+              };
               return {
                 document: doc, focus: () => {}, close: () => {},
                 print: () => send({type: 'print', html, baseUrl: location.href}),
-                set location(v) {
-                  const target = typeof v === 'string' ? v : v.href;
-                  if (target) fetchDownload(String(target), 'export');
-                }
+                get location() { return popupLocation; },
+                set location(v) { popupLocation.href = typeof v === 'string' ? v : v.href; }
               };
             }
             return oldOpen ? oldOpen.call(window, url, name, features) : null;
