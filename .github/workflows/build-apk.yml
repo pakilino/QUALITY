@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   build:
+    if: "!contains(github.event.head_commit.message, '[rename-only]')"
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -66,7 +67,6 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           from PIL import Image
-          import xml.etree.ElementTree as ET
 
           root = Path('android/app/src/main/res')
           source = Path('assets/kabalequality-icon.jpg')
@@ -83,6 +83,7 @@ jobs:
           foreground.mkdir(parents=True, exist_ok=True)
           image.resize((432,432), Image.Resampling.LANCZOS).save(foreground / 'kabalequality_foreground.png')
           adaptive = root / 'mipmap-anydpi-v26'
+          adaptive.mkdir(parents=True, exist_ok=True)
           adaptive.mkdir(parents=True, exist_ok=True)
           (adaptive / 'ic_launcher.xml').write_text('''<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n    <background android:drawable="@color/kabalequality_icon_background" />\n    <foreground android:drawable="@drawable/kabalequality_foreground" />\n</adaptive-icon>\n''')
           (adaptive / 'ic_launcher_round.xml').write_text((adaptive / 'ic_launcher.xml').read_text())
@@ -115,3 +116,29 @@ jobs:
           overwrite_files: true
           fail_on_unmatched_files: true
           make_latest: true
+
+  rename_existing_apk:
+    if: "contains(github.event.head_commit.message, '[rename-only]')"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download existing v1.0.5 APK without rebuilding
+        run: |
+          curl --fail --location --retry 3 \
+            https://github.com/pakilino/QUALITY/releases/download/v1.0.5/app-release.apk \
+            --output app-release.apk
+
+      - name: Rename APK and verify bytes are unchanged
+        run: |
+          cp app-release.apk com.kabale.quality.primary.school.28.apk
+          original="$(sha256sum app-release.apk | cut -d ' ' -f 1)"
+          renamed="$(sha256sum com.kabale.quality.primary.school.28.apk | cut -d ' ' -f 1)"
+          test "$original" = "$renamed"
+          echo "Verified identical SHA-256: $renamed"
+
+      - name: Upload renamed APK as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: com.kabale.quality.primary.school.28
+          path: com.kabale.quality.primary.school.28.apk
+          if-no-files-found: error
+          retention-days: 90
