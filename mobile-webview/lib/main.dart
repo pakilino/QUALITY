@@ -185,7 +185,7 @@ class _SchoolWebViewState extends State<SchoolWebView> {
           if (!html.toLowerCase().contains('<base ')) {
             html = html.replaceFirst(
               RegExp(r'<head[^>]*>', caseSensitive: false),
-              (m) => '\${m.group(0)}<base href="$baseUrl">',
+              (m) => '${m.group(0)}<base href="$baseUrl">',
             );
           }
           final pdf = await Printing.convertHtml(html: html);
