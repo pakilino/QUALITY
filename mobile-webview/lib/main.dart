@@ -308,42 +308,78 @@ class _SchoolWebViewState extends State<SchoolWebView> {
         child: Scaffold(
           backgroundColor: Colors.white,
           body: SafeArea(
-            child: Stack(
+            child: Column(
               children: [
-                WebViewWidget(controller: controller),
-                if (loading)
-                  const Positioned.fill(
-                    child: ColoredBox(
+                Container(
+                  width: double.infinity,
+                  color: appBlue,
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                  child: const Text(
+                    'KABALE QUALITY PRIMARY SCHOOL MANAGEMENT SYSTEM',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
                       color: Colors.white,
-                      child: Center(
-                        child: SizedBox(
-                          width: 42,
-                          height: 42,
-                          child: CircularProgressIndicator(
-                            color: appBlue,
-                            strokeWidth: 4,
-                          ),
-                        ),
-                      ),
+                      fontSize: 16,
+                      height: 1.2,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.35,
                     ),
                   ),
-                if (failed)
-                  const Positioned.fill(
-                    child: ColoredBox(
-                      color: Colors.white,
-                      child: Center(
-                        child: Text(
-                          'Connection failed',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: Colors.black87,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w500,
+                ),
+                Expanded(
+                  child: Stack(
+                    children: [
+                      WebViewWidget(controller: controller),
+                      if (loading)
+                        const Positioned.fill(
+                          child: ColoredBox(
+                            color: Colors.white,
+                            child: Center(
+                              child: SizedBox(
+                                width: 42,
+                                height: 42,
+                                child: CircularProgressIndicator(
+                                  color: appBlue,
+                                  strokeWidth: 4,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
-                      ),
+                      if (failed)
+                        const Positioned.fill(
+                          child: ColoredBox(
+                            color: Colors.white,
+                            child: Center(
+                              child: Text(
+                                'Connection failed',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: Colors.black87,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                Container(
+                  width: double.infinity,
+                  color: const Color(0xfff2f4f8),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                  child: const Text(
+                    'Version: v1.0.5  |  Developer: ED TECH SOLUTIONS',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Color(0xff394150),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
+                ),
               ],
             ),
           ),
