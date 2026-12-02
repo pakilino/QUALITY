@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   build:
@@ -20,23 +21,19 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
-
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
-
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version: "3.24.5"
           channel: stable
           cache: true
-
       - name: Generate Android project
         run: flutter create . --project-name mobile_webview --platforms=android --org com.kabalequality
-
       - name: Configure app label and release network permissions
         run: |
           python3 - <<'PY'
@@ -58,16 +55,13 @@ jobs:
           if missing:
               s = s.replace(marker, "\n".join(missing) + "\n" + marker, 1)
           p.write_text(s)
-          print(p.read_text())
           PY
-
       - name: Generate KabaleQuality launcher icons
         run: |
           python3 -m pip install --user Pillow
           python3 - <<'PY'
           from pathlib import Path
           from PIL import Image
-
           root = Path('android/app/src/main/res')
           source = Path('assets/kabalequality-icon.jpg')
           if not source.exists():
@@ -84,21 +78,16 @@ jobs:
           image.resize((432,432), Image.Resampling.LANCZOS).save(foreground / 'kabalequality_foreground.png')
           adaptive = root / 'mipmap-anydpi-v26'
           adaptive.mkdir(parents=True, exist_ok=True)
-          adaptive.mkdir(parents=True, exist_ok=True)
           (adaptive / 'ic_launcher.xml').write_text('''<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n    <background android:drawable="@color/kabalequality_icon_background" />\n    <foreground android:drawable="@drawable/kabalequality_foreground" />\n</adaptive-icon>\n''')
           (adaptive / 'ic_launcher_round.xml').write_text((adaptive / 'ic_launcher.xml').read_text())
           colors = root / 'values'
           colors.mkdir(parents=True, exist_ok=True)
           (colors / 'kabalequality_icon_colors.xml').write_text('''<?xml version="1.0" encoding="utf-8"?>\n<resources><color name="kabalequality_icon_background">#0739D5</color></resources>\n''')
-          print('KabaleQuality launcher icons generated; Flutter defaults replaced.')
           PY
-
       - name: Install dependencies
         run: flutter pub get
-
       - name: Build release APK
         run: flutter build apk --release
-
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
@@ -106,7 +95,6 @@ jobs:
           path: mobile-webview/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 30
-
       - name: Publish APK in GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
@@ -121,20 +109,21 @@ jobs:
     if: "contains(github.event.head_commit.message, '[rename-only]')"
     runs-on: ubuntu-latest
     steps:
-      - name: Download existing v1.0.5 APK without rebuilding
-        run: |
-          curl --fail --location --retry 3 \
-            https://github.com/pakilino/QUALITY/releases/download/v1.0.5/app-release.apk \
-            --output app-release.apk
-
+      - name: Download original APK artifact from successful build #27
+        uses: actions/download-artifact@v4
+        with:
+          name: kabalequality-android-apk
+          repository: pakilino/QUALITY
+          run-id: 46856103691
+          github-token: ${{ github.token }}
+          path: source
       - name: Rename APK and verify bytes are unchanged
         run: |
-          cp app-release.apk com.kabale.quality.primary.school.28.apk
-          original="$(sha256sum app-release.apk | cut -d ' ' -f 1)"
+          cp source/app-release.apk com.kabale.quality.primary.school.28.apk
+          original="$(sha256sum source/app-release.apk | cut -d ' ' -f 1)"
           renamed="$(sha256sum com.kabale.quality.primary.school.28.apk | cut -d ' ' -f 1)"
           test "$original" = "$renamed"
           echo "Verified identical SHA-256: $renamed"
-
       - name: Upload renamed APK as workflow artifact
         uses: actions/upload-artifact@v4
         with:
