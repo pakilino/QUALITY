@@ -114,7 +114,7 @@ jobs:
           keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 
           """
-          match = re.search(r"(?s)(plugins\\s*\\{.*?\\}\\s*)", s)
+          match = re.search(r"(?s)(plugins\s*\{.*?\}\s*)", s)
           if not match:
               raise SystemExit("Could not locate Gradle plugins block")
           s = s[:match.end()] + "\\n" + props + s[match.end():]
@@ -132,7 +132,7 @@ jobs:
           if marker not in s:
               raise SystemExit("Could not locate Gradle buildTypes block")
           s = s.replace(marker, block + marker, 1)
-          s, count = re.subn(r"signingConfig\\s*=\\s*signingConfigs\\.debug", "signingConfig = signingConfigs.release", s, count=1)
+          s, count = re.subn(r"signingConfig\s*=\s*signingConfigs\.debug", "signingConfig = signingConfigs.release", s, count=1)
           if count != 1:
               raise SystemExit("Could not replace generated debug signing configuration")
           p.write_text(s)
