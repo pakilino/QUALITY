@@ -189,10 +189,14 @@ class _SchoolWebViewState extends State<SchoolWebView> {
           var html = data['html'] as String? ?? '';
           final baseUrl = data['baseUrl'] as String? ?? appUrl;
           if (!html.toLowerCase().contains('<base ')) {
-            html = html.replaceFirst(
-              RegExp(r'<head[^>]*>', caseSensitive: false),
-              (m) => '${m.group(0)}<base href="$baseUrl">',
-            );
+            final headTag = RegExp(r'<head[^>]*>', caseSensitive: false).firstMatch(html);
+            if (headTag != null) {
+              html = html.replaceRange(
+                headTag.end,
+                headTag.end,
+                '<base href="$baseUrl">',
+              );
+            }
           }
           final pdf = await Printing.convertHtml(html: html);
           await Printing.layoutPdf(
