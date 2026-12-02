@@ -293,7 +293,7 @@ class _SchoolWebViewState extends State<SchoolWebView> {
     });
   }
 
-  // Check GitHub Releases for a version newer than the installed app.
+  // Check GitHub Releases and report whether this app is current or needs an update.
   Future<void> _checkForUpdates() async {
     try {
       final response = await http.get(
