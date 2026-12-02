@@ -1,6 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+import 'dart:io';
+
+import 'package:http/http.dart' as http;
+import 'package:open_filex/open_filex.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
@@ -41,6 +47,7 @@ class _SchoolWebViewState extends State<SchoolWebView> {
   Timer? readinessTimer;
   bool loading = true;
   bool failed = false;
+  bool updateCheckStarted = false;
 
   @override
   void initState() {
@@ -276,11 +283,226 @@ class _SchoolWebViewState extends State<SchoolWebView> {
         if (ready && mounted) {
           timer.cancel();
           setState(() => loading = false);
+          if (!updateCheckStarted) {
+            updateCheckStarted = true;
+            _checkForUpdates();
+          }
         }
       } catch (_) {
         // The page may still be the container wake-up response. Keep polling.
       }
     });
+  }
+
+
+  // Check the latest published GitHub Release against the installed app version.
+  Future<void> _checkForUpdates() async {
+    try {
+      final response = await http
+          .get(
+            Uri.parse('https://api.github.com/repos/pakilino/QUALITY/releases/latest'),
+            headers: const {'Accept': 'application/vnd.github+json'},
+          )
+          .timeout(const Duration(seconds: 15));
+      if (response.statusCode != 200) return;
+
+      final release = jsonDecode(response.body) as Map<String, dynamic>;
+      final latestTag = (release['tag_name'] as String? ?? '').replaceFirst(RegExp(r'^v'), '');
+      final assets = release['assets'] as List<dynamic>? ?? const [];
+      final apkAsset = assets.cast<Map<String, dynamic>?>().firstWhere(
+            (asset) => asset?['name'] == 'app-release.apk',
+            orElse: () => null,
+          );
+      final downloadUrl = apkAsset?['browser_download_url'] as String?;
+      if (latestTag.isEmpty || downloadUrl == null || downloadUrl.isEmpty) return;
+
+      final packageInfo = await PackageInfo.fromPlatform();
+      if (_compareVersions(latestTag, packageInfo.version) <= 0 || !mounted) return;
+
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: true,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Update available'),
+          content: Text(
+            'Kabale Quality version v$latestTag is available. '
+            'Your installed version is v${packageInfo.version}. '
+            'Would you like to download the update?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Later'),
+            ),
+            FilledButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                _downloadAndOpenUpdate(downloadUrl, latestTag);
+              },
+              child: const Text('Update now'),
+            ),
+          ],
+        ),
+      );
+    } catch (_) {
+      // Update checks are optional; keep the school app usable when offline.
+    }
+  }
+
+  int _compareVersions(String first, String second) {
+    List<int> parts(String value) => value
+        .split('.')
+        .map((part) => int.tryParse(part.replaceAll(RegExp(r'[^0-9].*
+    if (await controller.canGoBack()) {
+      await controller.goBack();
+      return false;
+    }
+    return true;
+  }
+
+  @override
+  void dispose() {
+    readinessTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, result) async {
+          if (!didPop && await handleBack() && context.mounted) {
+            SystemNavigator.pop();
+          }
+        },
+        child: Scaffold(
+          backgroundColor: Colors.white,
+          body: SafeArea(
+            child: Column(
+              children: [
+                Container(
+                  width: double.infinity,
+                  color: appBlue,
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                  child: const Text(
+                    'Kabale Quality Primary School\nManagement system',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      height: 1.2,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.35,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Stack(
+                    children: [
+                      WebViewWidget(controller: controller),
+                      if (loading)
+                        const Positioned.fill(
+                          child: ColoredBox(
+                            color: Colors.white,
+                            child: Center(
+                              child: SizedBox(
+                                width: 42,
+                                height: 42,
+                                child: CircularProgressIndicator(
+                                  color: appBlue,
+                                  strokeWidth: 4,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (failed)
+                        const Positioned.fill(
+                          child: ColoredBox(
+                            color: Colors.white,
+                            child: Center(
+                              child: Text(
+                                'Connection failed',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: Colors.black87,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                Container(
+                  width: double.infinity,
+                  color: const Color(0xfff2f4f8),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                  child: const Text(
+                    'Version: v1.0.0  |  Developer: ED TECH SOLUTIONS',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Color(0xff394150),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+), '')) ?? 0)
+        .toList();
+    final a = parts(first);
+    final b = parts(second);
+    final length = a.length > b.length ? a.length : b.length;
+    for (var i = 0; i < length; i++) {
+      final left = i < a.length ? a[i] : 0;
+      final right = i < b.length ? b[i] : 0;
+      if (left != right) return left.compareTo(right);
+    }
+    return 0;
+  }
+
+  Future<void> _downloadAndOpenUpdate(String url, String version) async {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Downloading Kabale Quality update...')),
+    );
+    try {
+      final response = await http
+          .get(Uri.parse(url))
+          .timeout(const Duration(minutes: 3));
+      if (response.statusCode != 200 || response.bodyBytes.isEmpty) {
+        throw Exception('The APK download was unsuccessful.');
+      }
+      final directory = await getTemporaryDirectory();
+      final apkFile = File('${directory.path}/kabale-quality-v$version.apk');
+      await apkFile.writeAsBytes(response.bodyBytes, flush: true);
+      final result = await OpenFilex.open(
+        apkFile.path,
+        type: 'application/vnd.android.package-archive',
+      );
+      if (result.type != ResultType.done && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'APK downloaded. Android could not open the installer: ${result.message}',
+            ),
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not download the update: $error')),
+        );
+      }
+    }
   }
 
   Future<bool> handleBack() async {
