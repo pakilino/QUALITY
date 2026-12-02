@@ -293,36 +293,28 @@ class _SchoolWebViewState extends State<SchoolWebView> {
     });
   }
 
-  // Check GitHub Releases for a version newer than the installed app.
+  // Check the private GitHub release through the secure update service.
   Future<void> _checkForUpdates() async {
     try {
       final response = await http.get(
-        Uri.parse('https://api.github.com/repos/pakilino/QUALITY/releases/latest'),
-        headers: const {
-          'Accept': 'application/vnd.github+json',
-          'Cache-Control': 'no-cache',
-          'User-Agent': 'KabaleQuality-Android-App',
-        },
-      ).timeout(const Duration(seconds: 20));
+        Uri.parse('https://isxqfde0.basicdeploy.com/api/latest'),
+        headers: const {'Cache-Control': 'no-cache'},
+      ).timeout(const Duration(seconds: 30));
 
       if (response.statusCode != 200) {
-        throw Exception('GitHub returned HTTP ${response.statusCode}');
+        String detail = 'Update service returned HTTP ${response.statusCode}';
+        try {
+          final body = jsonDecode(response.body) as Map<String, dynamic>;
+          if (body['error'] is String) detail = body['error'] as String;
+        } catch (_) {}
+        throw Exception(detail);
       }
 
       final release = jsonDecode(response.body) as Map<String, dynamic>;
-      final latestTag = (release['tag_name'] as String? ?? '').replaceFirst(RegExp(r'^v'), '');
-      final assets = release['assets'] as List<dynamic>? ?? const <dynamic>[];
-      String? downloadUrl;
-      for (final item in assets) {
-        if (item is Map && item['name'] == 'app-release.apk') {
-          downloadUrl = item['browser_download_url'] as String?;
-          break;
-        }
-      }
-
-      if (latestTag.isEmpty || downloadUrl == null || downloadUrl.isEmpty) {
-        throw Exception('The latest GitHub release has no app-release.apk asset');
-      }
+      final latestTag = (release['version'] as String? ??
+              (release['tag_name'] as String? ?? '').replaceFirst(RegExp(r'^v'), ''))
+          .trim();
+      if (latestTag.isEmpty) throw Exception('Update service returned no version');
 
       final info = await PackageInfo.fromPlatform();
       if (_compareVersions(latestTag, info.version) <= 0 || !mounted) return;
@@ -344,7 +336,10 @@ class _SchoolWebViewState extends State<SchoolWebView> {
             FilledButton(
               onPressed: () {
                 Navigator.pop(dialogContext);
-                _downloadAndOpenUpdate(downloadUrl!, latestTag);
+                _downloadAndOpenUpdate(
+                  'https://isxqfde0.basicdeploy.com/api/download',
+                  latestTag,
+                );
               },
               child: const Text('Update now'),
             ),
@@ -356,7 +351,7 @@ class _SchoolWebViewState extends State<SchoolWebView> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Could not check for updates: ${error.toString()}'),
-            duration: const Duration(seconds: 5),
+            duration: const Duration(seconds: 6),
           ),
         );
       }
@@ -480,7 +475,7 @@ class _SchoolWebViewState extends State<SchoolWebView> {
                   color: const Color(0xfff2f4f8),
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
                   child: const Text(
-                    'Version: v1. 0.3  |  Developer: ED TECH SOLUTIONS',
+                    'Version: v1. 0.4  |  Developer: ED TECH SOLUTIONS',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: Color(0xff394150),
