@@ -117,7 +117,7 @@ jobs:
           match = re.search(r"(?s)(plugins\s*\{.*?\}\s*)", s)
           if not match:
               raise SystemExit("Could not locate Gradle plugins block")
-          s = s[:match.end()] + "\\n" + props + s[match.end():]
+          s = s[:match.end()] + "\n" + props + s[match.end():]
           block = """    signingConfigs {
                   release {
                       keyAlias keystoreProperties['keyAlias']
