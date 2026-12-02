@@ -47,11 +47,14 @@ class _SchoolWebViewState extends State<SchoolWebView> {
   Timer? readinessTimer;
   bool loading = true;
   bool failed = false;
-  bool updateCheckStarted = false;
 
   @override
   void initState() {
     super.initState();
+    // Check for updates independently of WebView readiness.
+    Future<void>.delayed(const Duration(seconds: 2), () {
+      if (mounted) _checkForUpdates();
+    });
     controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..addJavaScriptChannel('NativeActions', onMessageReceived: (message) => _handleNativeAction(message.message))
@@ -283,10 +286,6 @@ class _SchoolWebViewState extends State<SchoolWebView> {
         if (ready && mounted) {
           timer.cancel();
           setState(() => loading = false);
-          if (!updateCheckStarted) {
-            updateCheckStarted = true;
-            _checkForUpdates();
-          }
         }
       } catch (_) {
         // The page may still be the container wake-up response. Keep polling.
@@ -299,9 +298,17 @@ class _SchoolWebViewState extends State<SchoolWebView> {
     try {
       final response = await http.get(
         Uri.parse('https://api.github.com/repos/pakilino/QUALITY/releases/latest'),
-        headers: const {'Accept': 'application/vnd.github+json'},
-      ).timeout(const Duration(seconds: 15));
-      if (response.statusCode != 200) return;
+        headers: const {
+          'Accept': 'application/vnd.github+json',
+          'Cache-Control': 'no-cache',
+          'User-Agent': 'KabaleQuality-Android-App',
+        },
+      ).timeout(const Duration(seconds: 20));
+
+      if (response.statusCode != 200) {
+        throw Exception('GitHub returned HTTP ${response.statusCode}');
+      }
+
       final release = jsonDecode(response.body) as Map<String, dynamic>;
       final latestTag = (release['tag_name'] as String? ?? '').replaceFirst(RegExp(r'^v'), '');
       final assets = release['assets'] as List<dynamic>? ?? const <dynamic>[];
@@ -312,16 +319,28 @@ class _SchoolWebViewState extends State<SchoolWebView> {
           break;
         }
       }
-      if (latestTag.isEmpty || downloadUrl == null || downloadUrl.isEmpty) return;
+
+      if (latestTag.isEmpty || downloadUrl == null || downloadUrl.isEmpty) {
+        throw Exception('The latest GitHub release has no app-release.apk asset');
+      }
+
       final info = await PackageInfo.fromPlatform();
       if (_compareVersions(latestTag, info.version) <= 0 || !mounted) return;
+
       await showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: const Text('Update available'),
-          content: Text('Kabale Quality v' + latestTag + ' is available. Installed version: v' + info.version + '. Download the update?'),
+          content: Text(
+            'Kabale Quality v' + latestTag +
+            ' is available. Installed version: v' + info.version +
+            '. Download the update?',
+          ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Later')),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Later'),
+            ),
             FilledButton(
               onPressed: () {
                 Navigator.pop(dialogContext);
@@ -332,8 +351,15 @@ class _SchoolWebViewState extends State<SchoolWebView> {
           ],
         ),
       );
-    } catch (_) {
-      // An unavailable update service must not prevent normal app use.
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not check for updates: ${error.toString()}'),
+            duration: const Duration(seconds: 5),
+          ),
+        );
+      }
     }
   }
 
@@ -454,7 +480,7 @@ class _SchoolWebViewState extends State<SchoolWebView> {
                   color: const Color(0xfff2f4f8),
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
                   child: const Text(
-                    'Version: v1. 0.1  |  Developer: ED TECH SOLUTIONS',
+                    'Version: v1. 0.3  |  Developer: ED TECH SOLUTIONS',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: Color(0xff394150),
