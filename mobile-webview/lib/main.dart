@@ -1,8 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
+import 'package:printing/printing.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 const appUrl = 'https://g2ltnqu5.basicdeploy.com';
 const appBlue = Color(0xff214bd0);
@@ -42,6 +47,7 @@ class _SchoolWebViewState extends State<SchoolWebView> {
     super.initState();
     controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..addJavaScriptChannel('NativeActions', onMessageReceived: (message) => _handleNativeAction(message.message))
       ..setBackgroundColor(Colors.white)
       ..setNavigationDelegate(NavigationDelegate(
         onPageStarted: (_) {
@@ -53,7 +59,10 @@ class _SchoolWebViewState extends State<SchoolWebView> {
             });
           }
         },
-        onPageFinished: (_) => _waitForSchoolApp(),
+        onPageFinished: (_) {
+          _installNativeBridge();
+          _waitForSchoolApp();
+        },
         onWebResourceError: (error) {
           if (error.isForMainFrame == true && mounted) {
             readinessTimer?.cancel();
@@ -65,6 +74,145 @@ class _SchoolWebViewState extends State<SchoolWebView> {
         },
       ))
       ..loadRequest(Uri.parse(appUrl));
+
+    // Android WebView needs a host-provided file chooser for HTML imports.
+    if (controller.platform is AndroidWebViewController) {
+      final androidController = controller.platform as AndroidWebViewController;
+      androidController.setOnShowFileSelector((params) async {
+        try {
+          final result = await FilePicker.platform.pickFiles(
+            type: FileType.any,
+            allowMultiple: params.mode == FileSelectorMode.openMultiple,
+          );
+          if (result == null) return <String>[];
+          return result.files.where((file) => file.path != null)
+              .map((file) => Uri.file(file.path!).toString()).toList();
+        } catch (_) {
+          return <String>[];
+        }
+      });
+    }
+  }
+
+
+  // Bridge browser-only WebView actions to Android native file and print APIs.
+  Future<void> _installNativeBridge() async {
+    try {
+      await controller.runJavaScript(r'''
+        (() => {
+          if (window.__kabaleNativeBridge) return;
+          window.__kabaleNativeBridge = true;
+          const send = (data) => {
+            try { NativeActions.postMessage(JSON.stringify(data)); } catch (_) {}
+          };
+          const sendBlob = (blob, filename) => {
+            const reader = new FileReader();
+            reader.onload = () => send({
+              type: 'download', filename: filename || 'export',
+              data: String(reader.result || '').split(',')[1] || ''
+            });
+            reader.onerror = () => send({type: 'error', message: 'Could not read exported file.'});
+            reader.readAsDataURL(blob);
+          };
+          const fetchDownload = async (url, filename) => {
+            try {
+              const response = await fetch(url, {credentials: 'include'});
+              if (!response.ok) throw new Error('Download failed');
+              sendBlob(await response.blob(), filename);
+            } catch (_) { send({type: 'open', url: String(url)}); }
+          };
+          document.addEventListener('click', (event) => {
+            const a = event.target && event.target.closest ? event.target.closest('a[download]') : null;
+            if (!a) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            fetchDownload(a.href, a.getAttribute('download') || 'export');
+          }, true);
+          const oldOpen = window.open;
+          window.open = function(url, name, features) {
+            if (url && url !== 'about:blank') {
+              if (/^(blob:|data:)/i.test(String(url))) fetchDownload(url, 'export');
+              else send({type: 'open', url: String(url)});
+              return null;
+            }
+            if (!url || url === 'about:blank') {
+              let html = '';
+              const doc = {
+                open: () => {},
+                write: (v) => { html += String(v); },
+                writeln: (v) => { html += String(v) + '\n'; },
+                close: () => {}
+              };
+              return {
+                document: doc, focus: () => {}, close: () => {},
+                print: () => send({type: 'print', html, baseUrl: location.href}),
+                set location(v) {
+                  const target = typeof v === 'string' ? v : v.href;
+                  if (target) fetchDownload(String(target), 'export');
+                }
+              };
+            }
+            return oldOpen ? oldOpen.call(window, url, name, features) : null;
+          };
+          window.print = () => send({
+            type: 'print', html: document.documentElement.outerHTML, baseUrl: location.href
+          });
+        })();
+      ''');
+    } catch (_) {
+      // Retry after the next page navigation.
+    }
+  }
+
+  Future<void> _handleNativeAction(String message) async {
+    try {
+      final data = jsonDecode(message) as Map<String, dynamic>;
+      switch (data['type']) {
+        case 'download':
+          final encoded = data['data'] as String? ?? '';
+          if (encoded.isEmpty) return;
+          final rawName = (data['filename'] as String?) ?? 'export';
+          final filename = rawName.replaceAll(RegExp(r'[\\\\/:*?"<>|]'), '_');
+          await FilePicker.platform.saveFile(
+            dialogTitle: 'Save exported file',
+            fileName: filename.isEmpty ? 'export' : filename,
+            bytes: Uint8List.fromList(base64Decode(encoded)),
+          );
+          break;
+        case 'print':
+          var html = data['html'] as String? ?? '';
+          final baseUrl = data['baseUrl'] as String? ?? appUrl;
+          if (!html.toLowerCase().contains('<base ')) {
+            html = html.replaceFirst(
+              RegExp(r'<head[^>]*>', caseSensitive: false),
+              (m) => '\${m.group(0)}<base href="$baseUrl">',
+            );
+          }
+          final pdf = await Printing.convertHtml(html: html);
+          await Printing.layoutPdf(
+            name: 'KabaleQuality_Report.pdf',
+            onLayout: (_) async => pdf,
+          );
+          break;
+        case 'open':
+          final url = data['url'] as String?;
+          if (url != null && url.isNotEmpty) await controller.loadRequest(Uri.parse(url));
+          break;
+        case 'error':
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(data['message'] as String? ?? 'Action failed')),
+            );
+          }
+          break;
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not complete this action: $error')),
+        );
+      }
+    }
   }
 
   // The BasicDeploy wake-up response is not the school application.
