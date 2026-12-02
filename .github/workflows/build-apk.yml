@@ -119,7 +119,7 @@ jobs:
           path: source
       - name: Rename APK and verify bytes are unchanged
         run: |
-          cp source/app-release.apk com.kabale.quality.primary.school.28.apk
+          cp source/app-release.apk com.kabale.quality.primary.school.apk
           original="$(sha256sum source/app-release.apk | cut -d ' ' -f 1)"
           renamed="$(sha256sum com.kabale.quality.primary.school.28.apk | cut -d ' ' -f 1)"
           test "$original" = "$renamed"
@@ -127,7 +127,7 @@ jobs:
       - name: Upload renamed APK as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: com.kabale.quality.primary.school.28
+          name: com.kabale.quality.primary.school
           path: com.kabale.quality.primary.school.28.apk
           if-no-files-found: error
           retention-days: 90
