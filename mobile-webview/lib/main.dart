@@ -562,10 +562,25 @@ class _SchoolWebViewState extends State<SchoolWebView> {
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Update failed: $error'),
-            duration: const Duration(seconds: 8),
+        Navigator.of(context, rootNavigator: true).maybePop();
+        await showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (dialogContext) => PopScope(
+            canPop: false,
+            child: AlertDialog(
+              title: const Text('Update could not be completed'),
+              content: Text('$error. The app remains locked until the update is installed.'),
+              actions: [
+                FilledButton(
+                  onPressed: () {
+                    Navigator.pop(dialogContext);
+                    _downloadAndOpenUpdate(url, version);
+                  },
+                  child: const Text('Retry download'),
+                ),
+              ],
+            ),
           ),
         );
       }
@@ -664,7 +679,7 @@ class _SchoolWebViewState extends State<SchoolWebView> {
                   color: const Color(0xfff2f4f8),
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
                   child: const Text(
-                    'Version: v1. 0.8  |  Developer: ED TECH SOLUTIONS',
+                    'Version: v1.0.10  |  Developer: ED TECH SOLUTIONS',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: Color(0xff394150),
