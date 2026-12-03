@@ -192,6 +192,10 @@ class _SchoolWebViewState extends State<SchoolWebView> {
           });
         })();
       ''');
+      final packageInfo = await PackageInfo.fromPlatform();
+      await controller.runJavaScript(
+        'window.KQPS_NATIVE_APP_VERSION = ${jsonEncode(packageInfo.version)};',
+      );
     } catch (_) {
       // Retry after the next page navigation.
     }
