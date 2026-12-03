@@ -398,7 +398,8 @@ class _SchoolWebViewState extends State<SchoolWebView> {
               child: const Text('Download and update'),
             ),
           ],
-        ));
+          ),
+        ),
       );
     } catch (error) {
       updateCheckComplete = true;
