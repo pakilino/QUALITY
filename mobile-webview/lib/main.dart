@@ -49,10 +49,12 @@ class _SchoolWebViewState extends State<SchoolWebView> {
   bool failed = false;
   bool updateCheckComplete = false;
   bool updateRequired = false;
+  String appVersion = '';
 
   @override
   void initState() {
     super.initState();
+    _loadAppVersion();
     // Check for updates independently of WebView readiness.
     Future<void>.delayed(const Duration(seconds: 2), () {
       if (mounted) _checkForUpdates();
@@ -106,6 +108,15 @@ class _SchoolWebViewState extends State<SchoolWebView> {
     }
   }
 
+
+  Future<void> _loadAppVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (mounted) setState(() => appVersion = info.version);
+    } catch (_) {
+      // Keep the footer available even if package metadata cannot be read.
+    }
+  }
 
   // Bridge browser-only WebView actions to Android native file and print APIs.
   Future<void> _installNativeBridge() async {
@@ -683,10 +694,10 @@ class _SchoolWebViewState extends State<SchoolWebView> {
                   width: double.infinity,
                   color: const Color(0xfff2f4f8),
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-                  child: const Text(
-                    'Version: v1.0.10  |  Developer: ED TECH SOLUTIONS',
+                  child: Text(
+                    'Version: v${appVersion.isEmpty ? '...' : appVersion}  |  Developer: ED TECH SOLUTIONS',
                     textAlign: TextAlign.center,
-                    style: TextStyle(
+                    style: const TextStyle(
                       color: Color(0xff394150),
                       fontSize: 11,
                       fontWeight: FontWeight.w500,
