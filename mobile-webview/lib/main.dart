@@ -296,20 +296,41 @@ class _SchoolWebViewState extends State<SchoolWebView> {
   // Check GitHub Releases and report whether this app is current or needs an update.
   Future<void> _checkForUpdates() async {
     try {
-      final response = await http.get(
+      const headers = {
+        'Accept': 'application/vnd.github+json',
+        'Cache-Control': 'no-cache',
+        'User-Agent': 'KabaleQuality-Android-App',
+      };
+
+      var response = await http.get(
         Uri.parse('https://api.github.com/repos/pakilino/QUALITY/releases/latest'),
-        headers: const {
-          'Accept': 'application/vnd.github+json',
-          'Cache-Control': 'no-cache',
-          'User-Agent': 'KabaleQuality-Android-App',
-        },
+        headers: headers,
       ).timeout(const Duration(seconds: 20));
 
-      if (response.statusCode != 200) {
-        throw Exception('GitHub returned HTTP ${response.statusCode}');
+      // GitHub can occasionally return 404 for the latest-release route.
+      // Fall back to the public releases list and use its newest published release.
+      dynamic decodedRelease;
+      if (response.statusCode == 404) {
+        response = await http.get(
+          Uri.parse('https://api.github.com/repos/pakilino/QUALITY/releases?per_page=1'),
+          headers: headers,
+        ).timeout(const Duration(seconds: 20));
+
+        if (response.statusCode == 200) {
+          final releases = jsonDecode(response.body);
+          if (releases is List && releases.isNotEmpty) {
+            decodedRelease = releases.first;
+          }
+        }
+      } else if (response.statusCode == 200) {
+        decodedRelease = jsonDecode(response.body);
       }
 
-      final release = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode != 200 || decodedRelease is! Map<String, dynamic>) {
+        throw Exception('GitHub update check failed (HTTP ${response.statusCode}). Please try again.');
+      }
+
+      final release = decodedRelease;
       final latestTag = (release['tag_name'] as String? ?? '').replaceFirst(RegExp(r'^v'), '');
       final assets = release['assets'] as List<dynamic>? ?? const <dynamic>[];
       String? downloadUrl;
