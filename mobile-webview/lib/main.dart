@@ -47,6 +47,8 @@ class _SchoolWebViewState extends State<SchoolWebView> {
   Timer? readinessTimer;
   bool loading = true;
   bool failed = false;
+  bool updateCheckComplete = false;
+  bool updateRequired = false;
 
   @override
   void initState() {
@@ -283,7 +285,7 @@ class _SchoolWebViewState extends State<SchoolWebView> {
           })()
         ''');
         final ready = result == true || result.toString() == 'true';
-        if (ready && mounted) {
+        if (ready && mounted && updateCheckComplete && !updateRequired) {
           timer.cancel();
           setState(() => loading = false);
         }
@@ -350,6 +352,8 @@ class _SchoolWebViewState extends State<SchoolWebView> {
 
       final versionComparison = _compareVersions(latestTag, info.version);
       if (versionComparison <= 0) {
+        updateCheckComplete = true;
+        if (mounted) _waitForSchoolApp();
         final isLatestVersion = versionComparison == 0;
         await showDialog<void>(
           context: context,
@@ -372,31 +376,33 @@ class _SchoolWebViewState extends State<SchoolWebView> {
         return;
       }
 
+      updateRequired = true;
       await showDialog<void>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Update available'),
+        barrierDismissible: false,
+        builder: (dialogContext) => PopScope(
+          canPop: false,
+          child: AlertDialog(
+          title: const Text('Update required'),
           content: Text(
             'Kabale Quality v' + latestTag +
             ' is available. Installed version: v' + info.version +
-            '. Download the update?',
+            '. You must install this update before using the school management system.',
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Later'),
-            ),
             FilledButton(
               onPressed: () {
                 Navigator.pop(dialogContext);
                 _downloadAndOpenUpdate(downloadUrl!, latestTag);
               },
-              child: const Text('Update now'),
+              child: const Text('Download and update'),
             ),
           ],
-        ),
+        ));
       );
     } catch (error) {
+      updateCheckComplete = true;
+      if (mounted) _waitForSchoolApp();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -422,8 +428,38 @@ class _SchoolWebViewState extends State<SchoolWebView> {
 
   Future<void> _downloadAndOpenUpdate(String url, String version) async {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Downloading update...')),
+    double? downloadProgress;
+    var downloadedBytes = 0;
+    var totalBytes = 0;
+    StateSetter? refreshProgress;
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => PopScope(
+        canPop: false,
+        child: StatefulBuilder(
+          builder: (context, setDialogState) {
+            refreshProgress = setDialogState;
+            final progress = downloadProgress;
+            return AlertDialog(
+              title: const Text('Downloading update'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Downloading Kabale Quality v$version. Please wait; the app cannot be used until the update is installed.'),
+                  const SizedBox(height: 18),
+                  LinearProgressIndicator(value: progress),
+                  const SizedBox(height: 8),
+                  Text(totalBytes > 0
+                      ? '${(progress! * 100).toStringAsFixed(0)}%  •  ${(downloadedBytes / 1048576).toStringAsFixed(1)} MB of ${(totalBytes / 1048576).toStringAsFixed(1)} MB'
+                      : '${(downloadedBytes / 1048576).toStringAsFixed(1)} MB downloaded'),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
     );
 
     final client = http.Client();
@@ -449,6 +485,7 @@ class _SchoolWebViewState extends State<SchoolWebView> {
         throw Exception('GitHub returned a web page instead of the APK file');
       }
 
+      totalBytes = response.contentLength ?? 0;
       final directory = await getTemporaryDirectory();
       final file = File(
         directory.path + '/kabale-quality-v' + version + '.apk',
@@ -462,6 +499,9 @@ class _SchoolWebViewState extends State<SchoolWebView> {
         await for (final chunk in response.stream) {
           sink.add(chunk);
           receivedBytes += chunk.length;
+          downloadedBytes = receivedBytes;
+          if (totalBytes > 0) downloadProgress = receivedBytes / totalBytes;
+          refreshProgress?.call(() {});
         }
         await sink.flush();
       } finally {
@@ -492,6 +532,7 @@ class _SchoolWebViewState extends State<SchoolWebView> {
       partialFile = null;
 
       if (!mounted) return;
+      Navigator.of(context, rootNavigator: true).pop();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Download complete. Opening Android installer...')),
       );
