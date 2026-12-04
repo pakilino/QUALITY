@@ -1,5 +1,5 @@
 name: kabale_quality_school
-description: Android app for KabaleQuality school management system
+description: KabaleQuality school management applications
 publish_to: 'none'
 version: 1.0.20+28
 environment:
@@ -9,6 +9,8 @@ dependencies:
     sdk: flutter
   webview_flutter: ^4.10.0
   webview_flutter_android: ^4.3.1
+  desktop_webview_window: ^0.4.3
+  path: ^1.9.1
   file_picker: ^8.1.7
   printing: ^5.13.4
   flutter_localizations:
