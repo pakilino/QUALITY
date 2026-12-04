@@ -153,9 +153,12 @@ jobs:
           elif kotlin.exists():
               p = kotlin
               s = p.read_text()
-              props = """val keystoreProperties = java.util.Properties()
+              props = """import java.util.Properties
+          import java.io.FileInputStream
+
+          val keystoreProperties = Properties()
           val keystorePropertiesFile = rootProject.file("key.properties")
-          keystoreProperties.load(java.io.FileInputStream(keystorePropertiesFile))
+          keystoreProperties.load(FileInputStream(keystorePropertiesFile))
           """
               if "val keystoreProperties" not in s:
                   s = props + "\n" + s
