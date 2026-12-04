@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:io';
 
+
 import 'package:http/http.dart' as http;
-import 'package:app_links/app_links.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
@@ -46,8 +46,8 @@ class SchoolWebView extends StatefulWidget {
 
 class _SchoolWebViewState extends State<SchoolWebView> {
   late final WebViewController controller;
-  final AppLinks appLinks = AppLinks();
-  StreamSubscription<Uri>? linkSubscription;
+  bool _googleSignInInitialized = false;
+  bool _nativeSignInInProgress = false;
   Timer? readinessTimer;
   bool loading = true;
   bool failed = false;
@@ -58,8 +58,6 @@ class _SchoolWebViewState extends State<SchoolWebView> {
   @override
   void initState() {
     super.initState();
-    linkSubscription = appLinks.uriLinkStream.listen(_handleIncomingLink);
-    _handleInitialLink();
     _loadAppVersion();
     // Check for updates independently of WebView readiness.
     Future<void>.delayed(const Duration(seconds: 2), () {
@@ -73,7 +71,7 @@ class _SchoolWebViewState extends State<SchoolWebView> {
         onNavigationRequest: (request) {
           final uri = Uri.tryParse(request.url);
           if (uri != null && uri.host == 'g2ltnqu5.basicdeploy.com' && uri.path == '/auth/google') {
-            _startExternalGoogleSignIn(uri);
+            _startNativeGoogleSignIn();
             return NavigationDecision.prevent;
           }
           return NavigationDecision.navigate;
@@ -123,41 +121,55 @@ class _SchoolWebViewState extends State<SchoolWebView> {
   }
 
 
-  Future<void> _startExternalGoogleSignIn(Uri source) async {
-    final authUri = source.replace(queryParameters: {...source.queryParameters, 'native': '1'});
+  Future<void> _startNativeGoogleSignIn() async {
+    if (_nativeSignInInProgress) return;
+    _nativeSignInInProgress = true;
+    if (mounted) setState(() { loading = true; failed = false; });
     try {
-      final opened = await launchUrl(authUri, mode: LaunchMode.externalApplication);
-      if (!opened && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not open the browser for Google sign-in.')),
-        );
+      final configResponse = await http.get(
+        Uri.parse('$appUrl/api/auth/google/native-config'),
+        headers: const {'Accept': 'application/json', 'Cache-Control': 'no-cache'},
+      ).timeout(const Duration(seconds: 20));
+      if (configResponse.statusCode != 200) {
+        throw Exception('Google sign-in is not configured for this Android app (HTTP ${configResponse.statusCode}).');
       }
+      final config = jsonDecode(configResponse.body) as Map<String, dynamic>;
+      final serverClientId = config['serverClientId'] as String?;
+      if (serverClientId == null || serverClientId.isEmpty) {
+        throw Exception('The Google Android sign-in configuration is incomplete.');
+      }
+
+      final googleSignIn = GoogleSignIn.instance;
+      if (!_googleSignInInitialized) {
+        await googleSignIn.initialize(serverClientId: serverClientId);
+        _googleSignInInitialized = true;
+      }
+
+      final account = await googleSignIn.authenticate();
+      final idToken = account.authentication.idToken;
+      if (idToken == null || idToken.isEmpty) {
+        throw Exception('Google did not provide a verified identity token. Check the Android OAuth configuration.');
+      }
+
+      await controller.loadRequest(
+        Uri.parse('$appUrl/auth/google/native'),
+        method: LoadRequestMethod.post,
+        headers: const {'Content-Type': 'application/json', 'Accept': 'text/html'},
+        body: Uint8List.fromList(utf8.encode(jsonEncode({'idToken': idToken}))),
+      );
     } catch (error) {
       if (mounted) {
+        setState(() => loading = false);
+        final message = error.toString().toLowerCase().contains('canceled')
+            ? 'Google sign-in was cancelled.'
+            : 'Google sign-in failed: $error';
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not start Google sign-in: $error')),
+          SnackBar(content: Text(message), duration: const Duration(seconds: 7)),
         );
       }
+    } finally {
+      _nativeSignInInProgress = false;
     }
-  }
-
-  Future<void> _handleInitialLink() async {
-    try {
-      final initial = await appLinks.getInitialLink();
-      if (initial != null) _handleIncomingLink(initial);
-    } catch (_) {
-      // A missing launch link is normal when the app was opened directly.
-    }
-  }
-
-  void _handleIncomingLink(Uri uri) {
-    if (uri.scheme != 'kabalequality' || uri.host != 'auth') return;
-    final ticket = uri.queryParameters['ticket'];
-    if (ticket == null || ticket.isEmpty) return;
-    if (mounted) setState(() { loading = true; failed = false; });
-    controller.loadRequest(
-      Uri.parse('$appUrl/auth/google/complete').replace(queryParameters: {'ticket': ticket}),
-    );
   }
 
   Future<void> _loadAppVersion() async {
@@ -669,7 +681,6 @@ class _SchoolWebViewState extends State<SchoolWebView> {
   @override
   void dispose() {
     readinessTimer?.cancel();
-    linkSubscription?.cancel();
     super.dispose();
   }
 
