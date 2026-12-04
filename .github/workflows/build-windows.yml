@@ -93,13 +93,13 @@ jobs:
           }
 
           $header = Get-Content -Raw $headerPath
-          if ($header -match '\\bis_default\\b') {
+          if ($header -match '\bis_default\b') {
             Write-Host "Printing plugin header is already patched."
           } else {
-            if (($header | Select-String -Pattern '\\bdefault\\b' -AllMatches).Matches.Count -lt 3) {
+            if (($header | Select-String -Pattern '\bdefault\b' -AllMatches).Matches.Count -lt 3) {
               throw "Expected reserved identifier declarations were not found in print_job.h."
             }
-            $header = [regex]::Replace($header, '\\bdefault\\b', 'is_default')
+            $header = [regex]::Replace($header, '\bdefault\b', 'is_default')
             Set-Content -Path $headerPath -Value $header -Encoding UTF8
           }
 
@@ -108,8 +108,8 @@ jobs:
             $plugin = $plugin.Replace('printer.default', 'printer.is_default')
             Set-Content -Path $pluginPath -Value $plugin -Encoding UTF8
           }
-          if ((Get-Content -Raw $headerPath) -notmatch '\\bis_default\\b' -or
-              (Get-Content -Raw $pluginPath) -match 'printer\\.default') {
+          if ((Get-Content -Raw $headerPath) -notmatch '\bis_default\b' -or
+              (Get-Content -Raw $pluginPath) -match 'printer\.default') {
             throw "The printing plugin C++ compatibility patch was not applied."
           }
 
