@@ -1,0 +1,119 @@
+name: Build KabaleQuality Windows Installer
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "mobile-webview/**"
+      - ".github/workflows/build-windows.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: mobile-webview
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.44.0"
+          channel: stable
+          cache: true
+
+      - name: Generate Windows desktop project
+        run: flutter create . --project-name kabale_quality_school --platforms=windows --org com.kabalequality
+
+      - name: Install Flutter dependencies
+        run: flutter pub get
+
+      - name: Build Windows release
+        run: flutter build windows --release
+
+      - name: Read app version
+        id: app_version
+        shell: pwsh
+        run: |
+          $match = Select-String -Path pubspec.yaml -Pattern '^version:\s*([0-9.]+)\+\d+'
+          if (-not $match) { throw "Could not read app version from pubspec.yaml" }
+          "version=$($match.Matches[0].Groups[1].Value)" >> $env:GITHUB_OUTPUT
+
+      - name: Download Microsoft Edge WebView2 Runtime installer
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile "$env:RUNNER_TEMP\MicrosoftEdgeWebView2RuntimeInstallerX64.exe"
+
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+
+      - name: Create Windows setup installer
+        shell: pwsh
+        run: |
+          $version = "${{ steps.app_version.outputs.version }}"
+          $root = (Get-Location).Path
+          $release = Join-Path $root "build\windows\x64\runner\Release"
+          if (-not (Test-Path (Join-Path $release "kabale_quality_school.exe"))) {
+            Get-ChildItem $release
+            throw "Flutter Windows executable was not found."
+          }
+          $script = @'
+          #define MyAppName "KabaleQuality"
+          #define MyAppVersion "VERSION_PLACEHOLDER"
+          #define MyAppPublisher "ED TECH SOLUTIONS"
+          #define MyAppExeName "kabale_quality_school.exe"
+
+          [Setup]
+          AppId={{D1BDF0E2-76A9-4AB9-8B9D-95C8D2A73120}
+          AppName={#MyAppName}
+          AppVersion={#MyAppVersion}
+          AppPublisher={#MyAppPublisher}
+          DefaultDirName={autopf}\KabaleQuality
+          DefaultGroupName=KabaleQuality
+          OutputDir=installer
+          OutputBaseFilename=KabaleQuality-Setup-v{#MyAppVersion}
+          ArchitecturesInstallIn64BitMode=x64
+          ArchitecturesAllowed=x64
+          Compression=lzma2
+          SolidCompression=yes
+          WizardStyle=modern
+          UninstallDisplayIcon={app}\{#MyAppExeName}
+          PrivilegesRequired=admin
+
+          [Languages]
+          Name: "english"; MessagesFile: "compiler:Default.isl"
+
+          [Tasks]
+          Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
+
+          [Files]
+          Source: "build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+          Source: "{tmp}\MicrosoftEdgeWebView2RuntimeInstallerX64.exe"; DestDir: "{tmp}"; Flags: external
+
+          [Icons]
+          Name: "{group}\KabaleQuality"; Filename: "{app}\{#MyAppExeName}"
+          Name: "{autodesktop}\KabaleQuality"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+
+          [Run]
+          Filename: "{tmp}\MicrosoftEdgeWebView2RuntimeInstallerX64.exe"; Parameters: "/silent /install"; StatusMsg: "Checking Microsoft Edge WebView2 Runtime..."; Flags: waituntilterminated
+          Filename: "{app}\{#MyAppExeName}"; Description: "Launch KabaleQuality"; Flags: postinstall nowait skipifsilent
+          '@
+          $script = $script.Replace("VERSION_PLACEHOLDER", $version)
+          $iss = Join-Path $root "kabalequality-windows.iss"
+          Set-Content -Path $iss -Value $script -Encoding UTF8
+          New-Item -ItemType Directory -Force -Path (Join-Path $root "installer") | Out-Null
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" $iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: kabalequality-windows-installer
+          path: mobile-webview/installer/KabaleQuality-Setup-v*.exe
+          if-no-files-found: error
+          retention-days: 90
