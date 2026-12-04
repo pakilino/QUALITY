@@ -34,35 +34,6 @@ jobs:
           cache: true
       - name: Generate Android project
         run: flutter create . --project-name mobile_webview --platforms=android --org com.kabalequality
-      - name: Update Android Gradle toolchain for app_links
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          settings = Path("android/settings.gradle")
-          if not settings.exists():
-              settings = Path("android/settings.gradle.kts")
-          lines = settings.read_text().splitlines()
-          found_agp = found_kotlin = False
-          for i, line in enumerate(lines):
-              if 'id "com.android.application" version "' in line:
-                  lines[i] = line.split('version "')[0] + 'version "8.12.0" apply false'
-                  found_agp = True
-              elif 'id "org.jetbrains.kotlin.android" version "' in line:
-                  lines[i] = line.split('version "')[0] + 'version "2.2.0" apply false'
-                  found_kotlin = True
-          if not found_agp or not found_kotlin:
-              raise SystemExit("Could not locate Android/Kotlin Gradle plugin versions")
-          settings.write_text("\n".join(lines) + "\n")
-          wrapper = Path("android/gradle/wrapper/gradle-wrapper.properties")
-          lines = wrapper.read_text().splitlines()
-          for i, line in enumerate(lines):
-              if line.startswith("distributionUrl="):
-                  lines[i] = "distributionUrl=https\\://services.gradle.org/distributions/gradle-8.14.3-bin.zip"
-                  break
-          else:
-              raise SystemExit("Could not locate Gradle wrapper distributionUrl")
-          wrapper.write_text("\n".join(lines) + "\n")
-          PY
       - name: Configure app label and release network permissions
         run: |
           python3 - <<'PY'
@@ -180,6 +151,29 @@ jobs:
           PY
       - name: Install dependencies
         run: flutter pub get
+      - name: Patch app_links Android SDK values
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          cache = Path(os.environ.get("PUB_CACHE", str(Path.home() / ".pub-cache")))
+          candidates = list(cache.glob("hosted/pub.dev/app_links-*/android/build.gradle"))
+          if not candidates:
+              raise SystemExit("Could not find app_links Android Gradle file in pub cache")
+          p = candidates[0]
+          s = p.read_text()
+          replacements = {
+              "flutter.compileSdkVersion": "35",
+              "flutter.minSdkVersion": "21",
+              "flutter.targetSdkVersion": "35",
+          }
+          for old, new in replacements.items():
+              s = s.replace(old, new)
+          if "flutter.compileSdkVersion" in s or "flutter.minSdkVersion" in s or "flutter.targetSdkVersion" in s:
+              raise SystemExit("app_links Android SDK values were not fully patched")
+          p.write_text(s)
+          print(f"Patched {p}")
+          PY
       - name: Read app version
         id: app_version
         run: |
