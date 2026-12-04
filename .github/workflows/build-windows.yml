@@ -30,6 +30,54 @@ jobs:
       - name: Generate Windows desktop project
         run: flutter create . --project-name kabale_quality_school --platforms=windows --org com.kabalequality
 
+      - name: Configure CEF native runner
+        shell: pwsh
+        run: |
+          $mainPath = "windows\runner\main.cpp"
+          $main = Get-Content -Raw $mainPath
+          if ($main -notmatch 'webview_cef_plugin_c_api.h') {
+            $main = $main.Replace('#include <flutter/dart_project.h>', '#include "webview_cef/webview_cef_plugin_c_api.h"' + [Environment]::NewLine + '#include <flutter/dart_project.h>')
+          }
+          if ($main -notmatch 'initCEFProcesses\(instance\)') {
+            $signature = '(?s)(int APIENTRY wWinMain\(.*?\)\s*\{)'
+            $replacement = '$1' + [Environment]::NewLine + '  const int cefExitCode = initCEFProcesses(instance);' + [Environment]::NewLine + '  if (cefExitCode >= 0) return cefExitCode;'
+            $main = [regex]::Replace($main, $signature, $replacement, 1)
+          }
+          if ($main -notmatch 'handleWndProcForCEF\(') {
+            $main = $main.Replace('::DispatchMessage(&msg);', '::DispatchMessage(&msg);' + [Environment]::NewLine + '    handleWndProcForCEF(msg.hwnd, msg.message, msg.wParam, msg.lParam);')
+          }
+          if ($main -notmatch 'initCEFProcesses\(instance\)' -or $main -notmatch 'handleWndProcForCEF\(') {
+            throw "Could not apply required CEF runner hooks."
+          }
+          Set-Content -Path $mainPath -Value $main -Encoding UTF8
+
+          $cmakePath = "windows\CMakeLists.txt"
+          $cmake = Get-Content -Raw $cmakePath
+          if ($cmake -notmatch 'CMAKE_CXX_STANDARD 20') {
+            $cmake = "set(CMAKE_CXX_STANDARD 20)" + [Environment]::NewLine + "set(CMAKE_CXX_STANDARD_REQUIRED ON)" + [Environment]::NewLine + $cmake
+          }
+          Set-Content -Path $cmakePath -Value $cmake -Encoding UTF8
+
+      - name: Apply the Android launcher artwork to the Windows executable
+        shell: pwsh
+        run: |
+          npm install --no-save sharp to-ico
+          @'
+          const fs = require("fs");
+          const sharp = require("sharp");
+          const toIco = require("to-ico");
+          (async () => {
+            const svg = fs.readFileSync("assets/kqps-launcher.svg");
+            const sizes = [16, 24, 32, 48, 64, 128, 256];
+            const pngs = await Promise.all(sizes.map(size =>
+              sharp(svg).resize(size, size).png().toBuffer()
+            ));
+            const ico = await toIco(pngs);
+            fs.mkdirSync("windows/runner/resources", { recursive: true });
+            fs.writeFileSync("windows/runner/resources/app_icon.ico", ico);
+          })().catch(error => { console.error(error); process.exit(1); });
+          '@ | node
+
       - name: Install Flutter dependencies
         run: flutter pub get
 
@@ -44,12 +92,6 @@ jobs:
           if (-not $match) { throw "Could not read app version from pubspec.yaml" }
           "version=$($match.Matches[0].Groups[1].Value)" >> $env:GITHUB_OUTPUT
 
-      - name: Download Microsoft Edge WebView2 Runtime installer
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path runtime | Out-Null
-          Invoke-WebRequest -Uri "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile "runtime\MicrosoftEdgeWebView2RuntimeInstallerX64.exe"
-
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
 
@@ -62,6 +104,10 @@ jobs:
           if (-not (Test-Path (Join-Path $release "kabale_quality_school.exe"))) {
             Get-ChildItem $release
             throw "Flutter Windows executable was not found."
+          }
+          if (-not (Test-Path (Join-Path $release "libcef.dll"))) {
+            Get-ChildItem $release
+            throw "CEF browser engine was not bundled with the Windows application."
           }
           $script = @'
           #define MyAppName "KabaleQuality"
@@ -94,14 +140,12 @@ jobs:
 
           [Files]
           Source: "build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-          Source: "runtime\MicrosoftEdgeWebView2RuntimeInstallerX64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
 
           [Icons]
           Name: "{group}\KabaleQuality"; Filename: "{app}\{#MyAppExeName}"
           Name: "{autodesktop}\KabaleQuality"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
           [Run]
-          Filename: "{tmp}\MicrosoftEdgeWebView2RuntimeInstallerX64.exe"; Parameters: "/silent /install"; StatusMsg: "Checking Microsoft Edge WebView2 Runtime..."; Flags: waituntilterminated
           Filename: "{app}\{#MyAppExeName}"; Description: "Launch KabaleQuality"; Flags: postinstall nowait skipifsilent
           '@
           $script = $script.Replace("VERSION_PLACEHOLDER", $version)
