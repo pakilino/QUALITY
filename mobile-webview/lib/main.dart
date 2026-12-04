@@ -386,41 +386,27 @@ class _SchoolWebViewState extends State<SchoolWebView> {
   // Check GitHub Releases and report whether this app is current or needs an update.
   Future<void> _checkForUpdates() async {
     try {
-      const headers = {
-        'Accept': 'application/vnd.github+json',
-        'Cache-Control': 'no-cache',
-        'User-Agent': 'KabaleQuality-Android-App',
-      };
-
-      // Use the releases list rather than /releases/latest. GitHub's
-      // /latest endpoint can lag behind a newly published release.
+      // GitHub's unauthenticated REST API can return HTTP 403 when a phone's
+      // shared mobile-network IP exhausts its rate limit. The public Atom feed
+      // is not subject to that API quota and identifies the newest published tag.
       final response = await http.get(
-        Uri.parse('https://api.github.com/repos/pakilino/QUALITY/releases?per_page=1'),
-        headers: headers,
+        Uri.parse('https://github.com/pakilino/QUALITY/releases.atom'),
+        headers: const {'Cache-Control': 'no-cache', 'User-Agent': 'KabaleQuality-Android-App'},
       ).timeout(const Duration(seconds: 20));
 
-      dynamic decodedRelease;
-      if (response.statusCode == 200) {
-        final releases = jsonDecode(response.body);
-        if (releases is List && releases.isNotEmpty) {
-          decodedRelease = releases.first;
-        }
+      if (response.statusCode != 200) {
+        throw Exception('GitHub releases feed failed (HTTP ${response.statusCode}). Please try again.');
       }
 
-      if (response.statusCode != 200 || decodedRelease is! Map<String, dynamic>) {
-        throw Exception('GitHub update check failed (HTTP ${response.statusCode}). Please try again.');
-      }
-
-      final release = decodedRelease;
-      final latestTag = (release['tag_name'] as String? ?? '').replaceFirst(RegExp(r'^v'), '');
-      final assets = release['assets'] as List<dynamic>? ?? const <dynamic>[];
-      String? downloadUrl;
-      for (final item in assets) {
-        if (item is Map && item['name'] == 'app-release.apk') {
-          downloadUrl = item['browser_download_url'] as String?;
-          break;
-        }
-      }
+      final entryMatch = RegExp(r'<entry\\b[^>]*>([\\s\\S]*?)</entry>')
+          .firstMatch(response.body);
+      final entry = entryMatch?.group(1) ?? '';
+      final versionMatch = RegExp(r'<id>[^<]*/v(\\d+(?:\\.\\d+){1,3})</id>')
+          .firstMatch(entry);
+      final latestTag = versionMatch?.group(1) ?? '';
+      final downloadUrl = latestTag.isEmpty
+          ? null
+          : 'https://github.com/pakilino/QUALITY/releases/download/v$latestTag/app-release.apk';
 
       if (latestTag.isEmpty || downloadUrl == null || downloadUrl.isEmpty) {
         throw Exception('The latest GitHub release has no app-release.apk asset');
