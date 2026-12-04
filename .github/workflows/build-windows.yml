@@ -34,7 +34,7 @@ jobs:
         run: flutter pub get
 
       - name: Build Windows release
-        run: flutter build windows --release
+        run: flutter build windows --release --target lib/main_windows.dart
 
       - name: Read app version
         id: app_version
