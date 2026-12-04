@@ -174,7 +174,7 @@ jobs:
                   if marker not in s:
                       raise SystemExit("Could not locate Kotlin Gradle buildTypes block")
                   s = s.replace(marker, block + marker, 1)
-              s, count = re.subn(r'signingConfig\s*=\s*signingConfigs\.getByName\\("debug"\\)', 'signingConfig = signingConfigs.getByName("release")', s, count=1)
+              s, count = re.subn(r'signingConfig\s*=\s*signingConfigs\.getByName\("debug"\)', 'signingConfig = signingConfigs.getByName("release")', s, count=1)
               if count != 1:
                   raise SystemExit("Could not replace Kotlin DSL debug signing configuration")
           else:
