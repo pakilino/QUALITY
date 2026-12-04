@@ -47,7 +47,8 @@ jobs:
       - name: Download Microsoft Edge WebView2 Runtime installer
         shell: pwsh
         run: |
-          Invoke-WebRequest -Uri "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile "$env:RUNNER_TEMP\MicrosoftEdgeWebView2RuntimeInstallerX64.exe"
+          New-Item -ItemType Directory -Force -Path runtime | Out-Null
+          Invoke-WebRequest -Uri "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile "runtime\MicrosoftEdgeWebView2RuntimeInstallerX64.exe"
 
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
@@ -93,7 +94,7 @@ jobs:
 
           [Files]
           Source: "build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-          Source: "{tmp}\MicrosoftEdgeWebView2RuntimeInstallerX64.exe"; DestDir: "{tmp}"; Flags: external
+          Source: "runtime\MicrosoftEdgeWebView2RuntimeInstallerX64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
 
           [Icons]
           Name: "{group}\KabaleQuality"; Filename: "{app}\{#MyAppExeName}"
