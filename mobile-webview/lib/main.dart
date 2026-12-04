@@ -398,10 +398,10 @@ class _SchoolWebViewState extends State<SchoolWebView> {
         throw Exception('GitHub releases feed failed (HTTP ${response.statusCode}). Please try again.');
       }
 
-      final entryMatch = RegExp(r'<entry\\b[^>]*>([\\s\\S]*?)</entry>')
+      final entryMatch = RegExp(r'<entry\b[^>]*>([\s\S]*?)</entry>')
           .firstMatch(response.body);
       final entry = entryMatch?.group(1) ?? '';
-      final versionMatch = RegExp(r'<id>[^<]*/v(\\d+(?:\\.\\d+){1,3})</id>')
+      final versionMatch = RegExp(r'<id>[^<]*/v(\d+(?:\.\d+){1,3})</id>')
           .firstMatch(entry);
       final latestTag = versionMatch?.group(1) ?? '';
       final downloadUrl = latestTag.isEmpty
