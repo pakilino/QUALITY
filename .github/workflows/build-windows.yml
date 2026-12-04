@@ -82,6 +82,37 @@ jobs:
       - name: Install Flutter dependencies
         run: flutter pub get
 
+      - name: Patch reserved C++ identifier in printing plugin
+        shell: pwsh
+        run: |
+          $pluginDir = "windows\\flutter\\ephemeral\\.plugin_symlinks\\printing\\windows"
+          $headerPath = Join-Path $pluginDir "print_job.h"
+          $pluginPath = Join-Path $pluginDir "printing_plugin.cpp"
+          if (-not (Test-Path $headerPath) -or -not (Test-Path $pluginPath)) {
+            throw "Could not locate the resolved printing plugin Windows sources."
+          }
+
+          $header = Get-Content -Raw $headerPath
+          if ($header -match '\\bis_default\\b') {
+            Write-Host "Printing plugin header is already patched."
+          } else {
+            if (($header | Select-String -Pattern '\\bdefault\\b' -AllMatches).Matches.Count -lt 3) {
+              throw "Expected reserved identifier declarations were not found in print_job.h."
+            }
+            $header = [regex]::Replace($header, '\\bdefault\\b', 'is_default')
+            Set-Content -Path $headerPath -Value $header -Encoding UTF8
+          }
+
+          $plugin = Get-Content -Raw $pluginPath
+          if ($plugin.Contains('printer.default')) {
+            $plugin = $plugin.Replace('printer.default', 'printer.is_default')
+            Set-Content -Path $pluginPath -Value $plugin -Encoding UTF8
+          }
+          if ((Get-Content -Raw $headerPath) -notmatch '\\bis_default\\b' -or
+              (Get-Content -Raw $pluginPath) -match 'printer\\.default') {
+            throw "The printing plugin C++ compatibility patch was not applied."
+          }
+
       - name: Build Windows release
         run: flutter build windows --release --target lib/main_windows.dart
 
