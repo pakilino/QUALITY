@@ -151,11 +151,14 @@ class _SchoolWebViewState extends State<SchoolWebView> {
         throw Exception('Google did not provide a verified identity token. Check the Android OAuth configuration.');
       }
 
+      // Android WebView does not reliably apply custom headers to POST requests.
+      // Send a URL-encoded body, which Android WebView posts using its default
+      // application/x-www-form-urlencoded content type.
+      final formBody = 'idToken=${Uri.encodeQueryComponent(idToken)}';
       await controller.loadRequest(
         Uri.parse('$appUrl/auth/google/native'),
         method: LoadRequestMethod.post,
-        headers: const {'Content-Type': 'application/json', 'Accept': 'text/html'},
-        body: Uint8List.fromList(utf8.encode(jsonEncode({'idToken': idToken}))),
+        body: Uint8List.fromList(utf8.encode(formBody)),
       );
     } catch (error) {
       if (mounted) {
@@ -358,10 +361,17 @@ class _SchoolWebViewState extends State<SchoolWebView> {
             const visible = (element) => element &&
               !element.classList.contains('hidden') &&
               getComputedStyle(element).display !== 'none';
+            if (document.title === 'Google sign-in failed' ||
+                document.title === 'Account not approved') return 'auth-error';
             return document.title === 'Class Teachers Marks System' &&
               (visible(auth) || visible(app));
           })()
         ''');
+        if (result.toString() == 'auth-error') {
+          timer.cancel();
+          if (mounted) setState(() => loading = false);
+          return;
+        }
         final ready = result == true || result.toString() == 'true';
         if (ready && mounted && updateCheckComplete && !updateRequired) {
           timer.cancel();
