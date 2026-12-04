@@ -41,16 +41,16 @@ jobs:
           import re
           settings = Path("android/settings.gradle")
           s = settings.read_text()
-          s, count = re.subn(r'(com\\.android\\.application["\\']?\\s+version\\s+["\\'])[^"\\']+(["\\'])', r'\\g<1>8.12.0\\2', s, count=1)
+          s, count = re.subn(r'(id\\s+"com\\.android\\.application"\\s+version\\s+")[^"]+(")', r'\\g<1>8.12.0\\2', s, count=1)
           if count != 1:
               raise SystemExit("Could not update Android Gradle Plugin version")
-          s, count = re.subn(r'(org\\.jetbrains\\.kotlin\\.android["\\']?\\s+version\\s+["\\'])[^"\\']+(["\\'])', r'\\g<1>2.2.0\\2', s, count=1)
+          s, count = re.subn(r'(id\\s+"org\\.jetbrains\\.kotlin\\.android"\\s+version\\s+")[^"]+(")', r'\\g<1>2.2.0\\2', s, count=1)
           if count != 1:
               raise SystemExit("Could not update Kotlin Gradle Plugin version")
           settings.write_text(s)
           wrapper = Path("android/gradle/wrapper/gradle-wrapper.properties")
           s = wrapper.read_text()
-          s, count = re.subn(r'distributionUrl=.*', 'distributionUrl=https\\\\://services.gradle.org/distributions/gradle-8.14.3-bin.zip', s, count=1)
+          s, count = re.subn(r'distributionUrl=.*', r'distributionUrl=https\\://services.gradle.org/distributions/gradle-8.14.3-bin.zip', s, count=1)
           if count != 1:
               raise SystemExit("Could not update Gradle wrapper version")
           wrapper.write_text(s)
