@@ -65,8 +65,9 @@ jobs:
           @'
           const fs = require("fs");
           const sharp = require("sharp");
-          const toIco = require("to-ico");
+          const toIcoModulePromise = import("to-ico");
           (async () => {
+            const toIco = (await toIcoModulePromise).default;
             const svg = fs.readFileSync("assets/kqps-launcher.svg");
             const sizes = [16, 24, 32, 48, 64, 128, 256];
             const pngs = await Promise.all(sizes.map(size =>
