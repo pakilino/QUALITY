@@ -392,28 +392,19 @@ class _SchoolWebViewState extends State<SchoolWebView> {
         'User-Agent': 'KabaleQuality-Android-App',
       };
 
-      var response = await http.get(
-        Uri.parse('https://api.github.com/repos/pakilino/QUALITY/releases/latest'),
+      // Use the releases list rather than /releases/latest. GitHub's
+      // /latest endpoint can lag behind a newly published release.
+      final response = await http.get(
+        Uri.parse('https://api.github.com/repos/pakilino/QUALITY/releases?per_page=1'),
         headers: headers,
       ).timeout(const Duration(seconds: 20));
 
-      // GitHub can occasionally return 404 for the latest-release route.
-      // Fall back to the public releases list and use its newest published release.
       dynamic decodedRelease;
-      if (response.statusCode == 404) {
-        response = await http.get(
-          Uri.parse('https://api.github.com/repos/pakilino/QUALITY/releases?per_page=1'),
-          headers: headers,
-        ).timeout(const Duration(seconds: 20));
-
-        if (response.statusCode == 200) {
-          final releases = jsonDecode(response.body);
-          if (releases is List && releases.isNotEmpty) {
-            decodedRelease = releases.first;
-          }
+      if (response.statusCode == 200) {
+        final releases = jsonDecode(response.body);
+        if (releases is List && releases.isNotEmpty) {
+          decodedRelease = releases.first;
         }
-      } else if (response.statusCode == 200) {
-        decodedRelease = jsonDecode(response.body);
       }
 
       if (response.statusCode != 200 || decodedRelease is! Map<String, dynamic>) {
