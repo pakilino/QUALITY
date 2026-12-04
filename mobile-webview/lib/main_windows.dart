@@ -1,9 +1,5 @@
-import 'dart:io';
-
-import 'package:desktop_webview_window/desktop_webview_window.dart';
 import 'package:flutter/material.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
+import 'package:webview_cef/webview_cef.dart';
 
 const appUrl = 'https://g2ltnqu5.basicdeploy.com';
 const appBlue = Color(0xff214bd0);
@@ -25,132 +21,203 @@ class KabaleQualityWindowsApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: appBlue),
         useMaterial3: true,
       ),
-      home: const WindowsLauncher(),
+      home: const SchoolBrowser(),
     );
   }
 }
 
-class WindowsLauncher extends StatefulWidget {
-  const WindowsLauncher({super.key});
+class SchoolBrowser extends StatefulWidget {
+  const SchoolBrowser({super.key});
 
   @override
-  State<WindowsLauncher> createState() => _WindowsLauncherState();
+  State<SchoolBrowser> createState() => _SchoolBrowserState();
 }
 
-class _WindowsLauncherState extends State<WindowsLauncher> {
-  bool _opening = false;
+class _SchoolBrowserState extends State<SchoolBrowser> {
+  late final WebViewController _controller;
+  bool _starting = true;
   String? _error;
+  String _pageTitle = 'KabaleQuality – School Management System';
+  String _currentUrl = appUrl;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _openSchoolSystem());
+    _controller = WebviewManager().createWebView(
+      loading: const Center(
+        child: CircularProgressIndicator(color: appBlue),
+      ),
+    );
+    _initializeBrowser();
   }
 
-  Future<void> _openSchoolSystem() async {
-    if (_opening) return;
-    setState(() {
-      _opening = true;
-      _error = null;
-    });
-
+  Future<void> _initializeBrowser() async {
     try {
-      final support = await getApplicationSupportDirectory();
-      final profile = Directory(p.join(support.path, 'KabaleQuality', 'WebView2'));
-      await profile.create(recursive: true);
-
-      final browser = await WebviewWindow.create(
-        configuration: CreateConfiguration(
-          title: 'KabaleQuality – School Management System',
-          windowWidth: 1440,
-          windowHeight: 920,
-          openMaximized: true,
-          titleBar: const TitleBarOptions(
-            showNavigation: true,
-            showReload: true,
-            showTitle: true,
-            showHost: true,
-          ),
-          windows: WindowsWebviewOptions(userDataFolder: profile.path),
-        ),
-      );
-      await browser.launch(appUrl);
+      await WebviewManager().initialize();
+      _controller.setWebviewListener(WebviewEventsListener(
+        onTitleChanged: (title) {
+          if (mounted) setState(() => _pageTitle = title);
+        },
+        onUrlChanged: (url) {
+          if (mounted) setState(() => _currentUrl = url);
+        },
+        onLoadStart: (_, url) {
+          if (mounted) setState(() {
+            _currentUrl = url;
+            _starting = true;
+            _error = null;
+          });
+        },
+        onLoadEnd: (_, url) {
+          if (mounted) setState(() {
+            _currentUrl = url;
+            _starting = false;
+          });
+        },
+      ));
+      await _controller.initialize(appUrl);
+      if (mounted) setState(() => _starting = false);
     } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _error = 'Could not open KabaleQuality. $error\n\n'
-            'Check that Microsoft Edge WebView2 Runtime is installed, then try again.';
+      if (mounted) setState(() {
+        _starting = false;
+        _error = 'KabaleQuality could not be opened. $error';
       });
-    } finally {
-      if (mounted) setState(() => _opening = false);
     }
+  }
+
+  Future<void> _reload() async {
+    try {
+      await _controller.reload();
+    } catch (error) {
+      if (mounted) setState(() => _error = 'Reload failed: $error');
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    WebviewManager().quit();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xfff4f6fb),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: Card(
-            elevation: 2,
-            child: Padding(
-              padding: const EdgeInsets.all(32),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.school, color: appBlue, size: 58),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'Kabale Quality Primary School',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'School Management System',
-                    style: TextStyle(fontSize: 16, color: Colors.black54),
-                  ),
-                  const SizedBox(height: 22),
-                  if (_opening) ...[
-                    const CircularProgressIndicator(),
-                    const SizedBox(height: 12),
-                    const Text('Opening your school management system…'),
-                  ] else
-                    FilledButton.icon(
-                      onPressed: _openSchoolSystem,
-                      icon: const Icon(Icons.open_in_new),
-                      label: const Text('Open KabaleQuality'),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Material(
+              color: appBlue,
+              child: SizedBox(
+                height: 58,
+                child: Row(
+                  children: [
+                    const SizedBox(width: 18),
+                    const Icon(Icons.school, color: Colors.white, size: 28),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        _pageTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 18),
-                    SelectableText(
-                      _error!,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.redAccent),
+                    IconButton(
+                      tooltip: 'Back',
+                      onPressed: () => _controller.goBack(),
+                      icon: const Icon(Icons.arrow_back, color: Colors.white),
                     ),
+                    IconButton(
+                      tooltip: 'Forward',
+                      onPressed: () => _controller.goForward(),
+                      icon: const Icon(Icons.arrow_forward, color: Colors.white),
+                    ),
+                    IconButton(
+                      tooltip: 'Reload',
+                      onPressed: _reload,
+                      icon: const Icon(Icons.refresh, color: Colors.white),
+                    ),
+                    const SizedBox(width: 8),
                   ],
-                  const SizedBox(height: 22),
-                  const Text(
-                    'Your existing online accounts, permissions and school data are used. '
-                    'No separate database is created.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.black54, fontSize: 12),
-                  ),
-                  const SizedBox(height: 10),
-                  const Text(
-                    'ED TECH SOLUTIONS',
-                    style: TextStyle(
-                      color: appBlue,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 1,
+                ),
+              ),
+            ),
+            Expanded(
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: ValueListenableBuilder<bool>(
+                      valueListenable: _controller,
+                      builder: (context, ready, _) => ready
+                          ? _controller.webviewWidget
+                          : _controller.loadingWidget,
                     ),
                   ),
+                  if (_starting && _error == null)
+                    const Positioned(
+                      top: 12,
+                      right: 16,
+                      child: SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ),
+                  if (_error != null)
+                    Positioned.fill(
+                      child: ColoredBox(
+                        color: Colors.white,
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 620),
+                            child: Padding(
+                              padding: const EdgeInsets.all(28),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.cloud_off, size: 52, color: appBlue),
+                                  const SizedBox(height: 16),
+                                  const Text(
+                                    'Unable to connect',
+                                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  SelectableText(_error!, textAlign: TextAlign.center),
+                                  const SizedBox(height: 20),
+                                  FilledButton.icon(
+                                    onPressed: _initializeBrowser,
+                                    icon: const Icon(Icons.refresh),
+                                    label: const Text('Try again'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
-          ),
+            Container(
+              width: double.infinity,
+              color: const Color(0xfff2f4f8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Text(
+                'ED TECH SOLUTIONS  •  $_currentUrl',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Color(0xff394150), fontSize: 11),
+              ),
+            ),
+          ],
         ),
       ),
     );
