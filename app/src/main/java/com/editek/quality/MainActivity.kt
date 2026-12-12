@@ -293,7 +293,7 @@ class MainActivity : Activity() {
             val request = DownloadManager.Request(Uri.parse(update.apkUrl))
                 .setTitle("Quality School " + update.version)
                 .setDescription("Downloading update inside Quality School")
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_HIDDEN)
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setAllowedOverRoaming(false)
                 .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, name)
             activeDownloadId = (getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
