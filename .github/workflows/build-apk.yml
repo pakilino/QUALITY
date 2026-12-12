@@ -139,6 +139,6 @@ jobs:
           body: Mandatory Quality School Android app update, version 0.0.1.
           files: |
             app/build/outputs/apk/release/app-release.apk
-            app/build/outputs/apk/release/quality-school-bootstrap-0.0.0.apk
+            release-assets/quality-school-bootstrap-0.0.0.apk
           overwrite_files: true
           fail_on_unmatched_files: true
