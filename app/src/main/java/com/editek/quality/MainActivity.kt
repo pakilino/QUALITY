@@ -152,6 +152,22 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun scheduleSilentRetry() {
+        loadingOverlay.visibility = View.VISIBLE
+        errorOverlay.visibility = View.GONE
+        if (retryPending) return
+        if (silentRetryCount >= 30) {
+            showConnectionError()
+            return
+        }
+        silentRetryCount++
+        retryPending = true
+        retryHandler.postDelayed({
+            retryPending = false
+            web.loadUrl(homeUrl)
+        }, 2000L)
+    }
+
     private fun showConnectionError() {
         loadingOverlay.visibility = View.GONE
         errorOverlay.visibility = View.VISIBLE
