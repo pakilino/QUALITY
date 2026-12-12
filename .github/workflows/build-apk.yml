@@ -89,42 +89,13 @@ jobs:
           test -s "$KEYSTORE_PATH"
           chmod 600 "$KEYSTORE_PATH"
 
-      - name: Build bootstrap APK 0.0.0 with in-app updater
+      - name: Build Quality School 0.0.2
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/quality-school-release.jks
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          gradle --no-daemon -PappVersionCode=2 -PappVersionName=0.0.0 :app:assembleRelease
-          mkdir -p release-assets
-          cp app/build/outputs/apk/release/app-release.apk release-assets/quality-school-bootstrap-0.0.0.apk
-
-      - name: Verify bootstrap APK signature
-        run: |
-          set -euo pipefail
-          APK="release-assets/quality-school-bootstrap-0.0.0.apk"
-          test -s "$APK"
-          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-          test -n "$APKSIGNER"
-          "$APKSIGNER" verify --verbose --print-certs "$APK"
-
-      - name: Upload bootstrap APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: quality-school-bootstrap-0.0.0
-          path: release-assets/quality-school-bootstrap-0.0.0.apk
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Build target APK 0.0.1
-        env:
-          KEYSTORE_PATH: ${{ runner.temp }}/quality-school-release.jks
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: gradle --no-daemon -PappVersionCode=3 -PappVersionName=0.0.1 :app:assembleRelease
+        run: gradle --no-daemon -PappVersionCode=4 -PappVersionName=0.0.2 :app:assembleRelease
 
       - name: Verify target APK signature
         run: |
@@ -138,7 +109,7 @@ jobs:
       - name: Upload target APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: quality-school-android-apk
+          name: quality-school-0.0.2-apk
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
@@ -147,11 +118,10 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.0.1
-          name: Quality School 0.0.1
-          body: Mandatory Quality School Android app update, version 0.0.1.
+          tag_name: v0.0.2
+          name: Quality School 0.0.2
+          body: Quality School Android update, version 0.0.2. Includes an in-app update screen with version comparison and live download progress.
           files: |
             app/build/outputs/apk/release/app-release.apk
-            release-assets/quality-school-bootstrap-0.0.0.apk
           overwrite_files: true
           fail_on_unmatched_files: true
