@@ -101,13 +101,13 @@ class MainActivity : Activity() {
         root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val footer = TextView(this).apply {
-            text = "Version ${BuildConfig.VERSION_NAME}  •  Developed by EDITEK SOLUTIONS"
+            text = "Version: ${BuildConfig.VERSION_NAME}  •  Developed by EDITEK SOLUTIONS"
             textSize = 11f
             setTextColor(Color.rgb(95, 105, 120))
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(9), dp(8), dp(9))
             setBackgroundColor(Color.WHITE)
-            contentDescription = "Version ${BuildConfig.VERSION_NAME}. Developed by EDITEK SOLUTIONS"
+            contentDescription = "Version: ${BuildConfig.VERSION_NAME}. Developed by EDITEK SOLUTIONS"
         }
         root.addView(footer, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         setContentView(root)
@@ -335,7 +335,7 @@ class MainActivity : Activity() {
         } catch (_: Exception) {
             AlertDialog.Builder(this)
                 .setTitle("Cannot open installer")
-                .setMessage("The downloaded update is ready, but Android could not open the installer. Please try again.")
+                .setMessage("The update has downloaded, but Android could not open the installer. Please try again.")
                 .setPositiveButton("OK") { _, _ -> finish() }
                 .setCancelable(false)
                 .show()
@@ -476,7 +476,5 @@ class MainActivity : Activity() {
             paint.color = Color.HSVToColor(floatArrayOf(hue, 0.82f, 0.88f))
             canvas.drawArc(bounds, rotation, 285f, false, paint)
         }
-
-        private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
     }
 }
