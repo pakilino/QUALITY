@@ -7,7 +7,7 @@
   <g filter="url(#shadow)">
     <path d="M205 245 L512 115 L819 245 L512 365 Z" fill="url(#gold)" stroke="#FFF3C4" stroke-width="16" stroke-linejoin="round"/>
     <path d="M335 275 L335 390 Q512 480 689 390 L689 275 L512 350 Z" fill="#F9A825" stroke="#FFE082" stroke-width="12"/>
-    <text x="512" y="585" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="190" font-weight="900" letter-spacing="2" fill="#FFFFFF" stroke="#0A3478" stroke-width="7" paint-order="stroke">KQPS</text>
+    <text x="512" y="575" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="132" font-weight="900" letter-spacing="0" fill="#FFFFFF" stroke="#0A3478" stroke-width="7" paint-order="stroke">KQPS</text>
     <path d="M155 705 Q285 650 490 700 L490 875 Q285 825 155 880 Z" fill="url(#green)" stroke="#F1F8E9" stroke-width="16" stroke-linejoin="round"/>
     <path d="M869 705 Q739 650 534 700 L534 875 Q739 825 869 880 Z" fill="url(#green)" stroke="#F1F8E9" stroke-width="16" stroke-linejoin="round"/>
     <path d="M490 700 Q512 680 534 700 L534 875 Q512 900 490 875 Z" fill="#1B5E20" stroke="#F1F8E9" stroke-width="10"/>
