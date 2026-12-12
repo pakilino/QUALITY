@@ -10,7 +10,6 @@ import android.content.IntentFilter
 import android.os.Build
 import android.os.Environment
 import android.provider.Settings
-import androidx.core.content.FileProvider
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -326,7 +325,7 @@ class MainActivity : Activity() {
 
     private fun openPackageInstaller(file: File) {
         try {
-            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val uri = ApkFileProvider.uriForFile(this, file)
             val installIntent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)

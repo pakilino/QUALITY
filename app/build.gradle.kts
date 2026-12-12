@@ -43,6 +43,12 @@ android {
 
     buildTypes {
         getByName("release") {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
             if (releaseSigningConfigured) {
                 signingConfig = signingConfigs.getByName("release")
             }
@@ -59,6 +65,3 @@ android {
     }
 }
 
-dependencies {
-    implementation("androidx.core:core:1.15.0")
-}
