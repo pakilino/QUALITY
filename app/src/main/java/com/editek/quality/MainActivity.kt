@@ -153,7 +153,7 @@ class MainActivity : Activity() {
         handleGoogleSignInReturn(intent)
         if (intent?.data?.scheme != "kabalequality" && savedInstanceState == null) web.loadUrl(homeUrl)
         else if (intent?.data?.scheme != "kabalequality") {
-            val restored = web.restoreState(savedInstanceState)
+            val restored = savedInstanceState?.let { web.restoreState(it) }
             if (restored == null) web.loadUrl(homeUrl)
         }
     }
