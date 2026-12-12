@@ -2,25 +2,32 @@ package com.editek.quality
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.animation.ValueAnimator
+import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.net.Uri
 import android.os.Bundle
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.view.animation.LinearInterpolator
 import android.webkit.CookieManager
-import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.ProgressBar
 import android.widget.FrameLayout
-import android.graphics.Color
-import android.view.Gravity
-import android.view.KeyEvent
-import android.webkit.WebSettings
-import android.content.Intent
-import android.net.Uri
+import android.widget.LinearLayout
+import android.widget.TextView
 
 class MainActivity : Activity() {
     private lateinit var web: WebView
-    private lateinit var progress: ProgressBar
+    private lateinit var loadingOverlay: FrameLayout
+    private lateinit var errorOverlay: TextView
     private val homeUrl = "https://4ebwo9yw.basicdeploy.com/"
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -29,14 +36,48 @@ class MainActivity : Activity() {
         window.statusBarColor = Color.rgb(16, 41, 95)
         window.navigationBarColor = Color.BLACK
 
-        val root = FrameLayout(this)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.WHITE)
+        }
+        val content = FrameLayout(this)
         web = WebView(this)
-        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
-        progress.max = 100
-        progress.progressTintList = android.content.res.ColorStateList.valueOf(Color.rgb(22, 101, 192))
-        root.addView(web, FrameLayout.LayoutParams(-1, -1))
-        val barParams = FrameLayout.LayoutParams(-1, dp(3), Gravity.TOP)
-        root.addView(progress, barParams)
+        content.addView(web, FrameLayout.LayoutParams(-1, -1))
+
+        loadingOverlay = FrameLayout(this).apply {
+            setBackgroundColor(Color.WHITE)
+            addView(ColorSpinner(this@MainActivity), FrameLayout.LayoutParams(dp(54), dp(54), Gravity.CENTER))
+        }
+        content.addView(loadingOverlay, FrameLayout.LayoutParams(-1, -1))
+
+        errorOverlay = TextView(this).apply {
+            text = "Connection to the server failed. Try again"
+            textSize = 15f
+            setTextColor(Color.rgb(45, 55, 72))
+            gravity = Gravity.CENTER
+            setPadding(dp(28), dp(20), dp(28), dp(20))
+            setBackgroundColor(Color.WHITE)
+            visibility = View.GONE
+            isClickable = true
+            setOnClickListener {
+                visibility = View.GONE
+                loadingOverlay.visibility = View.VISIBLE
+                web.loadUrl(homeUrl)
+            }
+        }
+        content.addView(errorOverlay, FrameLayout.LayoutParams(-1, -1))
+        root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val footer = TextView(this).apply {
+            text = "Version 0.0.0  •  Developed by EDITEK SOLUTION’S"
+            textSize = 11f
+            setTextColor(Color.rgb(95, 105, 120))
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(9), dp(8), dp(9))
+            setBackgroundColor(Color.WHITE)
+            contentDescription = "Version 0.0.0. Developed by EDITEK SOLUTION’S"
+        }
+        root.addView(footer, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         setContentView(root)
 
         CookieManager.getInstance().setAcceptCookie(true)
@@ -56,6 +97,7 @@ class MainActivity : Activity() {
             allowFileAccess = false
             allowContentAccess = false
         }
+
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
@@ -66,15 +108,35 @@ class MainActivity : Activity() {
                 }
                 return true
             }
-        }
-        web.webChromeClient = object : WebChromeClient() {
-            override fun onProgressChanged(view: WebView, newProgress: Int) {
-                progress.progress = newProgress
-                progress.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
+
+            override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                loadingOverlay.visibility = View.VISIBLE
+                errorOverlay.visibility = View.GONE
+            }
+
+            override fun onPageFinished(view: WebView, url: String) {
+                loadingOverlay.visibility = View.GONE
+            }
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (request.isForMainFrame) showConnectionError()
+            }
+
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: android.webkit.WebResourceResponse) {
+                if (request.isForMainFrame && errorResponse.statusCode >= 400) showConnectionError()
             }
         }
+
         if (savedInstanceState == null) web.loadUrl(homeUrl)
-        else web.restoreState(savedInstanceState)
+        else {
+            val restored = web.restoreState(savedInstanceState)
+            if (restored == null) web.loadUrl(homeUrl)
+        }
+    }
+
+    private fun showConnectionError() {
+        loadingOverlay.visibility = View.GONE
+        errorOverlay.visibility = View.VISIBLE
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -82,6 +144,7 @@ class MainActivity : Activity() {
         super.onSaveInstanceState(outState)
     }
 
+    @Suppress("DEPRECATION")
     override fun onBackPressed() {
         if (this::web.isInitialized && web.canGoBack()) web.goBack()
         else super.onBackPressed()
@@ -96,4 +159,46 @@ class MainActivity : Activity() {
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private class ColorSpinner(context: android.content.Context) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = dp(5).toFloat()
+            strokeCap = Paint.Cap.ROUND
+        }
+        private val bounds = RectF()
+        private var rotation = 0f
+        private var hue = 0f
+        private val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1800L
+            repeatCount = ValueAnimator.INFINITE
+            interpolator = LinearInterpolator()
+            addUpdateListener {
+                val value = it.animatedValue as Float
+                rotation = value * 360f
+                hue = value * 360f
+                invalidate()
+            }
+        }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            animator.start()
+        }
+
+        override fun onDetachedFromWindow() {
+            animator.cancel()
+            super.onDetachedFromWindow()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val inset = paint.strokeWidth / 2f + dp(2)
+            bounds.set(inset, inset, width - inset, height - inset)
+            paint.color = Color.HSVToColor(floatArrayOf(hue, 0.82f, 0.88f))
+            canvas.drawArc(bounds, rotation, 285f, false, paint)
+        }
+
+        private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    }
 }
