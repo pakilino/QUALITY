@@ -106,6 +106,11 @@ class MainActivity : Activity() {
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
+                if (uri.scheme == "https" && uri.host == Uri.parse(homeUrl).host && uri.path == "/auth/google") {
+                    val nativeAuthUrl = uri.buildUpon().clearQuery().appendQueryParameter("native", "1").build()
+                    startActivity(Intent(Intent.ACTION_VIEW, nativeAuthUrl))
+                    return true
+                }
                 if (uri.scheme == "https" && uri.host == Uri.parse(homeUrl).host) return false
                 if (uri.scheme == "http" || uri.scheme == "https") {
                     startActivity(Intent(Intent.ACTION_VIEW, uri))
@@ -145,8 +150,9 @@ class MainActivity : Activity() {
             }
         }
 
-        if (savedInstanceState == null) web.loadUrl(homeUrl)
-        else {
+        handleGoogleSignInReturn(intent)
+        if (intent?.data?.scheme != "kabalequality" && savedInstanceState == null) web.loadUrl(homeUrl)
+        else if (intent?.data?.scheme != "kabalequality") {
             val restored = web.restoreState(savedInstanceState)
             if (restored == null) web.loadUrl(homeUrl)
         }
@@ -171,6 +177,22 @@ class MainActivity : Activity() {
     private fun showConnectionError() {
         loadingOverlay.visibility = View.GONE
         errorOverlay.visibility = View.VISIBLE
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleGoogleSignInReturn(intent)
+    }
+
+    private fun handleGoogleSignInReturn(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (uri.scheme != "kabalequality" || uri.host != "auth") return
+        val ticket = uri.getQueryParameter("ticket") ?: return
+        if (!ticket.matches(Regex("[A-Za-z0-9_-]{40,60}"))) return
+        loadingOverlay.visibility = View.VISIBLE
+        errorOverlay.visibility = View.GONE
+        web.loadUrl(homeUrl + "auth/google/complete?ticket=" + Uri.encode(ticket))
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
