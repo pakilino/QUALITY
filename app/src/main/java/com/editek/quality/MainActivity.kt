@@ -10,6 +10,8 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -29,6 +31,9 @@ class MainActivity : Activity() {
     private lateinit var loadingOverlay: FrameLayout
     private lateinit var errorOverlay: TextView
     private val homeUrl = "https://4ebwo9yw.basicdeploy.com/"
+    private val retryHandler = Handler(Looper.getMainLooper())
+    private var silentRetryCount = 0
+    private var retryPending = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -115,15 +120,28 @@ class MainActivity : Activity() {
             }
 
             override fun onPageFinished(view: WebView, url: String) {
-                loadingOverlay.visibility = View.GONE
+                if (Uri.parse(url).host != Uri.parse(homeUrl).host) return
+                view.evaluateJavascript("(document.body && document.body.innerText ? document.body.innerText : '').toLowerCase()") { result ->
+                    val pageText = result.orEmpty()
+                    val isWakePage = listOf("waking up", "container is starting", "starting your container", "container is waking", "please wait while").any { pageText.contains(it) }
+                    if (isWakePage) {
+                        scheduleSilentRetry()
+                    } else {
+                        retryHandler.removeCallbacksAndMessages(null)
+                        retryPending = false
+                        silentRetryCount = 0
+                        loadingOverlay.visibility = View.GONE
+                    }
+                }
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (request.isForMainFrame) showConnectionError()
+                if (request.isForMainFrame) scheduleSilentRetry()
             }
 
             override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: android.webkit.WebResourceResponse) {
-                if (request.isForMainFrame && errorResponse.statusCode >= 400) showConnectionError()
+                if (request.isForMainFrame && errorResponse.statusCode >= 500) scheduleSilentRetry()
+                else if (request.isForMainFrame && errorResponse.statusCode >= 400) showConnectionError()
             }
         }
 
