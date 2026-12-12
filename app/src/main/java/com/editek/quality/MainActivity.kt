@@ -37,6 +37,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.Button
 import android.widget.TextView
 
 class MainActivity : Activity() {
@@ -49,6 +51,13 @@ class MainActivity : Activity() {
     private var activeDownloadId = -1L
     private var pendingApkFile: File? = null
     private var waitingForInstallPermission = false
+    private var updateProgressDialog: AlertDialog? = null
+    private var updateProgressBar: ProgressBar? = null
+    private var updateProgressLabel: TextView? = null
+    private var updateActionButton: Button? = null
+    private var updateTarget: UpdateInfo? = null
+    private val progressHandler = Handler(Looper.getMainLooper())
+    private val progressTask = object : Runnable { override fun run() { updateDownloadProgress(); if (activeDownloadId != -1L) progressHandler.postDelayed(this, 400L) } }
     private var receiverRegistered = false
     private val downloadReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -246,69 +255,106 @@ class MainActivity : Activity() {
     }
 
     private fun showMandatoryUpdate(update: UpdateInfo) {
-        AlertDialog.Builder(this)
-            .setTitle("New update available")
-            .setMessage("New update available. A new version must be installed before using the app.")
-            .setPositiveButton("Download update") { _, _ -> downloadUpdate(update) }
-            .setNegativeButton("Exit app") { _, _ -> finish() }
-            .setCancelable(false)
-            .show()
+        updateTarget = update
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(12), dp(24), dp(8))
+        }
+        val versions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val old = TextView(this).apply { text = "CURRENT VERSION\n" + BuildConfig.VERSION_NAME; textSize = 17f; setTextColor(Color.DKGRAY); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+        val arrow = TextView(this).apply { text = " → "; textSize = 20f; setTextColor(Color.GRAY) }
+        val new = TextView(this).apply { text = "NEW VERSION\n" + update.version; textSize = 17f; setTextColor(Color.rgb(22, 130, 75)); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+        versions.addView(old); versions.addView(arrow); versions.addView(new)
+        content.addView(versions)
+        content.addView(TextView(this).apply { text = "Download the update directly inside Quality School."; textSize = 14f; setTextColor(Color.DKGRAY); setPadding(0, dp(18), 0, dp(12)) })
+        updateProgressLabel = TextView(this).apply { text = "Ready to download"; textSize = 13f; setTextColor(Color.DKGRAY) }
+        content.addView(updateProgressLabel)
+        updateProgressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progress = 0 }
+        content.addView(updateProgressBar, LinearLayout.LayoutParams(-1, dp(8)).apply { topMargin = dp(8); bottomMargin = dp(8) })
+        val dialog = AlertDialog.Builder(this).setTitle("Quality School update").setView(content)
+            .setCancelable(false).setNegativeButton("Exit app") { _, _ -> finish() }
+            .setPositiveButton("Download", null).create()
+        dialog.show()
+        updateProgressDialog = dialog
+        updateActionButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        updateActionButton?.setOnClickListener {
+            val button = updateActionButton
+            if (button?.text == "Install Update" && button.isEnabled) {
+                pendingApkFile?.let { if (it.exists()) requestInstallPermissionOrInstall(it) }
+            } else if (activeDownloadId == -1L) downloadUpdate(update)
+        }
     }
 
     private fun downloadUpdate(update: UpdateInfo) {
         try {
-            val fileName = "quality-school-${update.version}.apk"
-            pendingApkFile = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), fileName)
+            val name = "quality-school-" + update.version + ".apk"
+            pendingApkFile = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), name)
             pendingApkFile?.delete()
             val request = DownloadManager.Request(Uri.parse(update.apkUrl))
-                .setTitle("Quality School update")
-                .setDescription("Downloading version ${update.version}")
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setTitle("Quality School " + update.version)
+                .setDescription("Downloading update inside Quality School")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_HIDDEN)
                 .setAllowedOverRoaming(false)
-                .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, fileName)
+                .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, name)
             activeDownloadId = (getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
-            AlertDialog.Builder(this)
-                .setTitle("Downloading update")
-                .setMessage("The update is downloading. You will be asked to install it when the download finishes.")
-                .setPositiveButton("OK", null)
-                .setCancelable(false)
-                .show()
+            updateActionButton?.isEnabled = false
+            updateActionButton?.text = "Downloading…"
+            updateProgressLabel?.text = "Starting download…"
+            progressHandler.removeCallbacks(progressTask)
+            progressHandler.post(progressTask)
         } catch (_: Exception) {
+            activeDownloadId = -1L
             showUpdateDownloadError()
         }
     }
 
-    private fun handleUpdateDownloadComplete() {
-        val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        val cursor = manager.query(DownloadManager.Query().setFilterById(activeDownloadId))
-        var successful = false
+    private fun updateDownloadProgress() {
+        if (activeDownloadId == -1L) return
+        val cursor = (getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager)
+            .query(DownloadManager.Query().setFilterById(activeDownloadId))
+        var state = -1
+        var done = 0L
+        var size = -1L
         cursor?.use {
             if (it.moveToFirst()) {
-                successful = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) == DownloadManager.STATUS_SUCCESSFUL
+                state = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                done = it.getLong(it.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                size = it.getLong(it.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
             }
         }
-        val file = pendingApkFile
-        if (successful && file != null && file.exists() && file.length() > 0L) {
-            AlertDialog.Builder(this)
-                .setTitle("Download complete")
-                .setMessage("The update has downloaded. Install the new version now?")
-                .setPositiveButton("Install") { _, _ -> requestInstallPermissionOrInstall(file) }
-                .setNegativeButton("Exit app") { _, _ -> finish() }
-                .setCancelable(false)
-                .show()
-        } else {
+        if (size > 0) {
+            val pct = ((done * 100L) / size).toInt().coerceIn(0, 100)
+            updateProgressBar?.progress = pct
+            updateProgressLabel?.text = pct.toString() + "%  •  " + (done / 1024) + " KB of " + (size / 1024) + " KB"
+        } else updateProgressLabel?.text = "Downloaded " + (done / 1024) + " KB"
+        if (state == DownloadManager.STATUS_SUCCESSFUL) {
+            progressHandler.removeCallbacks(progressTask)
+            activeDownloadId = -1L
+            val apk = pendingApkFile
+            if (apk != null && apk.exists() && apk.length() > 0) {
+                updateProgressBar?.progress = 100
+                updateProgressLabel?.text = "100%  •  Download complete"
+                updateActionButton?.isEnabled = true
+                updateActionButton?.text = "Install Update"
+            } else showUpdateDownloadError()
+        } else if (state == DownloadManager.STATUS_FAILED) {
+            progressHandler.removeCallbacks(progressTask)
+            activeDownloadId = -1L
             showUpdateDownloadError()
         }
     }
 
+    private fun handleUpdateDownloadComplete() { updateDownloadProgress() }
+
     private fun showUpdateDownloadError() {
-        AlertDialog.Builder(this)
-            .setTitle("Update download failed")
+        progressHandler.removeCallbacks(progressTask)
+        activeDownloadId = -1L
+        updateProgressDialog?.dismiss()
+        updateProgressDialog = null
+        AlertDialog.Builder(this).setTitle("Update download failed")
             .setMessage("The update could not be downloaded. Check your internet connection and try again.")
-            .setPositiveButton("Try again") { _, _ -> checkForUpdateThenLaunch(null) }
-            .setNegativeButton("Exit app") { _, _ -> finish() }
-            .setCancelable(false)
-            .show()
+            .setPositiveButton("Try again") { _, _ -> updateTarget?.let { showMandatoryUpdate(it) } }
+            .setNegativeButton("Exit app") { _, _ -> finish() }.setCancelable(false).show()
     }
 
     private fun requestInstallPermissionOrInstall(file: File) {
@@ -425,6 +471,8 @@ class MainActivity : Activity() {
             try { unregisterReceiver(downloadReceiver) } catch (_: Exception) {}
             receiverRegistered = false
         }
+        progressHandler.removeCallbacks(progressTask)
+        updateProgressDialog?.dismiss()
         updateExecutor.shutdownNow()
         if (this::web.isInitialized) {
             web.stopLoading()
