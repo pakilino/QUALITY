@@ -439,6 +439,7 @@ class MainActivity : Activity() {
     companion object { private const val REQUEST_INSTALL_PERMISSION = 7201 }
 
     private class ColorSpinner(context: android.content.Context) : View(context) {
+        private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = dp(5).toFloat()
