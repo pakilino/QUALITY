@@ -85,12 +85,13 @@ jobs:
         run: |
           set -euo pipefail
           gradle --no-daemon -PappVersionCode=2 -PappVersionName=0.0.0 :app:assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/quality-school-bootstrap-0.0.0.apk
+          mkdir -p release-assets
+          cp app/build/outputs/apk/release/app-release.apk release-assets/quality-school-bootstrap-0.0.0.apk
 
       - name: Verify bootstrap APK signature
         run: |
           set -euo pipefail
-          APK="app/build/outputs/apk/release/quality-school-bootstrap-0.0.0.apk"
+          APK="release-assets/quality-school-bootstrap-0.0.0.apk"
           test -s "$APK"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$APKSIGNER"
@@ -100,7 +101,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: quality-school-bootstrap-0.0.0
-          path: app/build/outputs/apk/release/quality-school-bootstrap-0.0.0.apk
+          path: release-assets/quality-school-bootstrap-0.0.0.apk
           if-no-files-found: error
           retention-days: 14
 
