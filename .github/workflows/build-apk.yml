@@ -21,6 +21,41 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Install ImageMagick for icon generation
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y imagemagick
+          sudo sed -i 's/rights="none" pattern="SVG"/rights="read|write" pattern="SVG"/' /etc/ImageMagick-6/policy.xml 2>/dev/null || true
+          sudo sed -i 's/rights="none" pattern="SVG"/rights="read|write" pattern="SVG"/' /etc/ImageMagick-7/policy.xml 2>/dev/null || true
+
+      - name: Generate launcher icons from SVG
+        run: |
+          set -euo pipefail
+          SVG="app/src/main/res/drawable/kqps_icon.svg"
+          # Create density folders
+          for dens in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            mkdir -p "app/src/main/res/mipmap-$dens"
+          done
+          mkdir -p app/src/main/res/drawable
+
+          # Generate icons at required densities (high quality, then optimized)
+          convert -background none -density 300 "$SVG" -resize 48x48   PNG32:app/src/main/res/mipmap-mdpi/ic_launcher.png
+          convert -background none -density 300 "$SVG" -resize 72x72   PNG32:app/src/main/res/mipmap-hdpi/ic_launcher.png
+          convert -background none -density 300 "$SVG" -resize 96x96   PNG32:app/src/main/res/mipmap-xhdpi/ic_launcher.png
+          convert -background none -density 300 "$SVG" -resize 144x144 PNG32:app/src/main/res/mipmap-xxhdpi/ic_launcher.png
+          convert -background none -density 300 "$SVG" -resize 192x192 PNG32:app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+
+          # Also create round versions (same for now)
+          for dens in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            cp "app/src/main/res/mipmap-$dens/ic_launcher.png" "app/src/main/res/mipmap-$dens/ic_launcher_round.png"
+          done
+
+          # Foreground for adaptive icon (full icon works well)
+          convert -background none -density 300 "$SVG" -resize 432x432 PNG32:app/src/main/res/drawable/ic_launcher_foreground.png
+
+          echo "Icons generated:"
+          find app/src/main/res -name "ic_launcher*.png" | sort
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
