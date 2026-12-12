@@ -170,7 +170,7 @@ class MainActivity : Activity() {
         private var rotation = 0f
         private var hue = 0f
         private val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1800L
+            duration = 300L
             repeatCount = ValueAnimator.INFINITE
             interpolator = LinearInterpolator()
             addUpdateListener {
