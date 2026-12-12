@@ -45,7 +45,7 @@ class MainActivity : Activity() {
     private lateinit var loadingOverlay: FrameLayout
     private lateinit var errorOverlay: TextView
     private val homeUrl = "https://4ebwo9yw.basicdeploy.com/"
-    private val releaseApiUrl = "https://api.github.com/repos/pakilino/QUALITY/releases/latest"
+    private val releaseApiUrl = "https://4ebwo9yw.basicdeploy.com/app-version.json"
     private val updateExecutor = Executors.newSingleThreadExecutor()
     private var activeDownloadId = -1L
     private var pendingApkFile: File? = null
@@ -210,18 +210,8 @@ class MainActivity : Activity() {
                 try {
                     if (connection.responseCode == HttpURLConnection.HTTP_OK) {
                         val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-                        val version = json.optString("tag_name", "").removePrefix("v")
-                        val assets = json.optJSONArray("assets")
-                        var apkUrl = ""
-                        if (assets != null) {
-                            for (i in 0 until assets.length()) {
-                                val asset = assets.optJSONObject(i) ?: continue
-                                if (asset.optString("name") == "app-release.apk") {
-                                    apkUrl = asset.optString("browser_download_url", "")
-                                    break
-                                }
-                            }
-                        }
+                        val version = json.optString("version", "")
+                        val apkUrl = json.optString("apkUrl", "")
                         if (version.isNotBlank() && apkUrl.startsWith("https://") &&
                             compareVersions(version, BuildConfig.VERSION_NAME) > 0) {
                             update = UpdateInfo(version, apkUrl)
