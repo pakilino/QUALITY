@@ -59,6 +59,15 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Verify AndroidX KTX is not included
+        run: |
+          set -euo pipefail
+          if grep -R -n --include='*.gradle' --include='*.gradle.kts' 'androidx.core:core-ktx' .; then
+            echo "AndroidX Core KTX is still declared in the project."
+            exit 1
+          fi
+          echo "AndroidX Core KTX is not declared. The app uses androidx.core:core."
+
       - name: Decode release signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
