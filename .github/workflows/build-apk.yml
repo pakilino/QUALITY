@@ -51,7 +51,7 @@ jobs:
           done
 
           # Foreground for adaptive icon
-          convert -background none -density 300 "$SVG" -resize 432x432 PNG32:app/src/main/res/drawable/ic_launcher_foreground.png
+          convert -background none -density 300 "icons/kqps_foreground.svg" -resize 432x432 PNG32:app/src/main/res/drawable/ic_launcher_foreground.png
 
           echo "Icons generated:"
           find app/src/main/res -name "ic_launcher*.png" | sort
