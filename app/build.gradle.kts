@@ -18,6 +18,10 @@ android {
     namespace = "com.editek.quality"
     compileSdk = 35
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     defaultConfig {
         applicationId = "com.editek.quality"
         minSdk = 23
