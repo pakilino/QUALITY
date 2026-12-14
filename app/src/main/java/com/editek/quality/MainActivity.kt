@@ -44,7 +44,7 @@ import android.widget.TextView
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var loadingOverlay: FrameLayout
-    private lateinit var errorOverlay: TextView
+    private lateinit var errorOverlay: LinearLayout
     private val homeUrl = "https://4ebwo9yw.basicdeploy.com/"
     private val releaseApiUrl = "https://4ebwo9yw.basicdeploy.com/app-version.json"
     private val updateExecutor = Executors.newSingleThreadExecutor()
@@ -90,23 +90,39 @@ class MainActivity : Activity() {
         }
         content.addView(loadingOverlay, FrameLayout.LayoutParams(-1, -1))
 
-        errorOverlay = TextView(this).apply {
-            text = "Connection to the server failed. Try again"
-            textSize = 15f
-            setTextColor(Color.rgb(45, 55, 72))
+        errorOverlay = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(28), dp(20), dp(28), dp(20))
+            setPadding(dp(28), dp(24), dp(28), dp(24))
             setBackgroundColor(Color.WHITE)
             visibility = View.GONE
-            isClickable = true
-            setOnClickListener {
-                retryHandler.removeCallbacksAndMessages(null)
-                retryPending = false
-                silentRetryCount = 0
-                visibility = View.GONE
-                loadingOverlay.visibility = View.VISIBLE
-                web.loadUrl(homeUrl, mapOf("Cache-Control" to "no-cache"))
-            }
+
+            addView(TextView(this@MainActivity).apply {
+                text = "Connection to the server failed. Try again"
+                textSize = 16f
+                setTextColor(Color.rgb(45, 55, 72))
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+            addView(Button(this@MainActivity).apply {
+                text = "Try again"
+                isAllCaps = false
+                textSize = 15f
+                setTextColor(Color.WHITE)
+                setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(33, 75, 208)))
+                setPadding(dp(28), dp(8), dp(28), dp(8))
+                setOnClickListener {
+                    retryHandler.removeCallbacksAndMessages(null)
+                    retryPending = false
+                    silentRetryCount = 0
+                    errorOverlay.visibility = View.GONE
+                    loadingOverlay.visibility = View.VISIBLE
+                    web.loadUrl(homeUrl, mapOf("Cache-Control" to "no-cache"))
+                }
+            }, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(18) })
         }
         content.addView(errorOverlay, FrameLayout.LayoutParams(-1, -1))
         root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
