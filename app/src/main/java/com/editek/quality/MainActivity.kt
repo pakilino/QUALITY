@@ -29,6 +29,7 @@ import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewConfiguration
 import android.view.animation.LinearInterpolator
 import android.webkit.CookieManager
 import android.webkit.WebResourceError
@@ -44,6 +45,8 @@ import android.widget.TextView
 
 class MainActivity : Activity() {
     private lateinit var web: WebView
+    private lateinit var pullRefreshLayout: PullToRefreshLayout
+    private var pullToRefreshInProgress = false
     private lateinit var loadingOverlay: FrameLayout
     private lateinit var errorOverlay: LinearLayout
     private val homeUrl = "https://4ebwo9yw.basicdeploy.com/"
@@ -97,7 +100,8 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.WHITE)
         }
-        val content = FrameLayout(this)
+        pullRefreshLayout = PullToRefreshLayout(this, { refreshCurrentPage() }, { web.scrollY <= 0 })
+        val content = pullRefreshLayout
         web = WebView(this)
         content.addView(web, FrameLayout.LayoutParams(-1, -1))
 
@@ -192,7 +196,7 @@ class MainActivity : Activity() {
             }
 
             override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
-                loadingOverlay.visibility = View.VISIBLE
+                if (!pullToRefreshInProgress) loadingOverlay.visibility = View.VISIBLE
                 errorOverlay.visibility = View.GONE
             }
 
@@ -202,6 +206,7 @@ class MainActivity : Activity() {
                 view.evaluateJavascript("(document.body && document.body.innerText ? document.body.innerText : '').toLowerCase()") { result ->
                     val pageText = result.orEmpty()
                     val isWakePage = listOf("waking up", "container is starting", "starting your container", "container is waking", "please wait while").any { pageText.contains(it) }
+                    finishPullRefresh()
                     if (isWakePage) {
                         scheduleSilentRetry()
                     } else {
@@ -219,13 +224,14 @@ class MainActivity : Activity() {
                     retryPending = false
                     silentRetryCount = 0
                     view.stopLoading()
+                    finishPullRefresh()
                     showConnectionError()
                 }
             }
 
             override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: android.webkit.WebResourceResponse) {
-                if (request.isForMainFrame && errorResponse.statusCode >= 500) scheduleSilentRetry()
-                else if (request.isForMainFrame && errorResponse.statusCode >= 400) showConnectionError()
+                if (request.isForMainFrame && errorResponse.statusCode >= 500) { finishPullRefresh(); scheduleSilentRetry() }
+                else if (request.isForMainFrame && errorResponse.statusCode >= 400) { finishPullRefresh(); showConnectionError() }
             }
         }
 
@@ -565,6 +571,30 @@ class MainActivity : Activity() {
         }, 2000L)
     }
 
+    private fun refreshCurrentPage() {
+        val currentUrl = web.url ?: homeUrl
+        if (currentUrl.isBlank()) return
+        pullToRefreshInProgress = true
+        loadingOverlay.visibility = View.GONE
+        errorOverlay.visibility = View.GONE
+        try {
+            // Bypass cached page/resources for this refresh, then restore normal caching.
+            web.settings.cacheMode = WebSettings.LOAD_NO_CACHE
+            web.clearCache(false)
+            web.loadUrl(currentUrl, mapOf("Cache-Control" to "no-cache", "Pragma" to "no-cache"))
+        } catch (_: Exception) {
+            finishPullRefresh()
+            showConnectionError()
+        }
+    }
+
+    private fun finishPullRefresh() {
+        if (!pullToRefreshInProgress) return
+        pullToRefreshInProgress = false
+        web.settings.cacheMode = WebSettings.LOAD_DEFAULT
+        pullRefreshLayout.finishRefresh()
+    }
+
     private fun showConnectionError() {
         loadingOverlay.visibility = View.GONE
         errorOverlay.visibility = View.VISIBLE
@@ -656,5 +686,105 @@ class MainActivity : Activity() {
             paint.color = Color.HSVToColor(floatArrayOf(hue, 0.82f, 0.88f))
             canvas.drawArc(bounds, rotation, 285f, false, paint)
         }
+    }
+}
+
+
+/** Lightweight native pull-to-refresh container; no AndroidX dependency required. */
+private class PullToRefreshLayout(
+    context: android.content.Context,
+    private val onRefresh: () -> Unit,
+    private val canScrollUp: () -> Boolean
+) : FrameLayout(context) {
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private val triggerDistance = (96 * resources.displayMetrics.density).toInt()
+    private val indicatorSize = (32 * resources.displayMetrics.density).toInt()
+    private val indicator = ProgressBar(context).apply {
+        isIndeterminate = true
+        visibility = View.GONE
+        alpha = 0f
+    }
+    private var downX = 0f
+    private var downY = 0f
+    private var dragging = false
+    private var refreshing = false
+    private var dragDistance = 0f
+
+    init {
+        addView(indicator, LayoutParams(indicatorSize, indicatorSize, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            topMargin = (10 * resources.displayMetrics.density).toInt()
+        })
+    }
+
+    override fun onInterceptTouchEvent(event: android.view.MotionEvent): Boolean {
+        when (event.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                downX = event.x
+                downY = event.y
+                dragging = false
+                if (!refreshing) indicator.visibility = View.GONE
+                return false
+            }
+            android.view.MotionEvent.ACTION_MOVE -> {
+                if (refreshing) return true
+                val dx = event.x - downX
+                val dy = event.y - downY
+                if (!canScrollUp() && dy > touchSlop && dy > kotlin.math.abs(dx) * 1.15f) {
+                    dragging = true
+                    return true
+                }
+            }
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                dragging = false
+            }
+        }
+        return refreshing
+    }
+
+    override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+        when (event.actionMasked) {
+            android.view.MotionEvent.ACTION_MOVE -> {
+                if (refreshing) return true
+                val dy = (event.y - downY).coerceAtLeast(0f)
+                dragDistance = dy * 0.55f
+                indicator.visibility = View.VISIBLE
+                indicator.alpha = (dragDistance / triggerDistance).coerceIn(0f, 1f)
+                indicator.translationY = (dragDistance - indicator.height - (10 * resources.displayMetrics.density)).coerceAtLeast(0f)
+                return true
+            }
+            android.view.MotionEvent.ACTION_UP -> {
+                if (dragging && dragDistance >= triggerDistance) {
+                    refreshing = true
+                    indicator.visibility = View.VISIBLE
+                    indicator.alpha = 1f
+                    indicator.translationY = (24 * resources.displayMetrics.density)
+                    onRefresh()
+                } else {
+                    resetIndicator()
+                }
+                dragging = false
+                dragDistance = 0f
+                return true
+            }
+            android.view.MotionEvent.ACTION_CANCEL -> {
+                resetIndicator()
+                dragging = false
+                dragDistance = 0f
+                return true
+            }
+        }
+        return true
+    }
+
+    fun finishRefresh() {
+        refreshing = false
+        resetIndicator()
+    }
+
+    private fun resetIndicator() {
+        indicator.animate().cancel()
+        indicator.animate().translationY(0f).alpha(0f).setDuration(150L).withEndAction {
+            if (!refreshing) indicator.visibility = View.GONE
+        }.start()
     }
 }
