@@ -100,6 +100,9 @@ class MainActivity : Activity() {
             visibility = View.GONE
             isClickable = true
             setOnClickListener {
+                retryHandler.removeCallbacksAndMessages(null)
+                retryPending = false
+                silentRetryCount = 0
                 visibility = View.GONE
                 loadingOverlay.visibility = View.VISIBLE
                 web.loadUrl(homeUrl)
@@ -177,7 +180,13 @@ class MainActivity : Activity() {
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (request.isForMainFrame) scheduleSilentRetry()
+                if (request.isForMainFrame) {
+                    retryHandler.removeCallbacksAndMessages(null)
+                    retryPending = false
+                    silentRetryCount = 0
+                    view.stopLoading()
+                    showConnectionError()
+                }
             }
 
             override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: android.webkit.WebResourceResponse) {
