@@ -25,6 +25,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -67,6 +68,18 @@ class MainActivity : Activity() {
         }
     }
     private val retryHandler = Handler(Looper.getMainLooper())
+    private val updateCheckHandler = Handler(Looper.getMainLooper())
+    private var activityResumed = false
+    private var startupUpdateCheckPending = true
+    private var updateCheckInProgress = false
+    private var updateDialogShown = false
+    private val updateCheckIntervalMs = 5 * 60 * 1000L
+    private val periodicUpdateCheck = object : Runnable {
+        override fun run() {
+            if (!activityResumed || updateDialogShown) return
+            checkForUpdateInBackground()
+        }
+    }
     private var silentRetryCount = 0
     private var retryPending = false
 
@@ -231,14 +244,49 @@ class MainActivity : Activity() {
     private data class UpdateInfo(val version: String, val apkUrl: String)
 
     private fun checkForUpdateThenLaunch(savedInstanceState: Bundle?) {
+        startupUpdateCheckPending = true
+        fetchLatestUpdate { update ->
+            startupUpdateCheckPending = false
+            if (update != null) showMandatoryUpdate(update)
+            else launchSchoolPortal(savedInstanceState)
+        }
+    }
+
+    // Poll only while the Activity is visible. No service, alarm, or wake lock is used.
+    private fun checkForUpdateInBackground() {
+        if (!activityResumed || updateCheckInProgress || updateDialogShown) return
+        fetchLatestUpdate { update ->
+            if (update != null && activityResumed && !isFinishing) {
+                showMandatoryUpdate(update)
+            } else if (activityResumed) {
+                scheduleNextUpdateCheck()
+            }
+        }
+    }
+
+    private fun scheduleNextUpdateCheck() {
+        updateCheckHandler.removeCallbacks(periodicUpdateCheck)
+        if (activityResumed && !updateDialogShown) {
+            updateCheckHandler.postDelayed(periodicUpdateCheck, updateCheckIntervalMs)
+        }
+    }
+
+    private fun fetchLatestUpdate(onComplete: (UpdateInfo?) -> Unit) {
+        if (updateCheckInProgress) return
+        updateCheckInProgress = true
         updateExecutor.execute {
             var update: UpdateInfo? = null
             try {
-                val connection = (URL(releaseApiUrl).openConnection() as HttpURLConnection).apply {
+                // A cache-buster and no-cache headers ensure the latest tiny manifest is read.
+                val checkUrl = releaseApiUrl + "?check=" + System.currentTimeMillis()
+                val connection = (URL(checkUrl).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
-                    connectTimeout = 5000
-                    readTimeout = 5000
-                    setRequestProperty("Accept", "application/vnd.github+json")
+                    connectTimeout = 4000
+                    readTimeout = 4000
+                    useCaches = false
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Cache-Control", "no-cache, no-store")
+                    setRequestProperty("Pragma", "no-cache")
                     setRequestProperty("User-Agent", "QualitySchool-Android")
                 }
                 try {
@@ -255,11 +303,11 @@ class MainActivity : Activity() {
                     connection.disconnect()
                 }
             } catch (_: Exception) {
-                // Update checks are silent. If offline or unavailable, continue to the portal.
+                // Silent and lightweight: a failed check never interrupts portal use.
             }
             runOnUiThread {
-                if (update != null) showMandatoryUpdate(update!!)
-                else launchSchoolPortal(savedInstanceState)
+                updateCheckInProgress = false
+                onComplete(update)
             }
         }
     }
@@ -281,6 +329,9 @@ class MainActivity : Activity() {
     }
 
     private fun showMandatoryUpdate(update: UpdateInfo) {
+        if (updateDialogShown || isFinishing) return
+        updateDialogShown = true
+        updateCheckHandler.removeCallbacks(periodicUpdateCheck)
         updateTarget = update
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -437,11 +488,23 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        activityResumed = true
         if (waitingForInstallPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             packageManager.canRequestPackageInstalls()) {
             waitingForInstallPermission = false
             pendingApkFile?.let { if (it.exists()) openPackageInstaller(it) }
         }
+        // The initial launch already has its own check. Every later return checks immediately.
+        if (!startupUpdateCheckPending && !waitingForInstallPermission && !updateDialogShown) {
+            checkForUpdateInBackground()
+        }
+        scheduleNextUpdateCheck()
+    }
+
+    override fun onPause() {
+        activityResumed = false
+        updateCheckHandler.removeCallbacks(periodicUpdateCheck)
+        super.onPause()
     }
 
     // BasicDeploy injects a fixed hosting-disclaimer banner into the hosted HTML.
@@ -536,6 +599,7 @@ class MainActivity : Activity() {
             receiverRegistered = false
         }
         progressHandler.removeCallbacks(progressTask)
+        updateCheckHandler.removeCallbacksAndMessages(null)
         updateProgressDialog?.dismiss()
         updateExecutor.shutdownNow()
         if (this::web.isInitialized) {
