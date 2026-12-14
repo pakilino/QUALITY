@@ -438,7 +438,7 @@ class MainActivity : Activity() {
                 links.forEach(function(link) {
                   var node = link;
                   for (var i = 0; node && i < 6 && node !== document.body; i++, node = node.parentElement) {
-                    var text = (node.innerText || node.textContent || '').toLowerCase().replace(/\\s+/g, ' ');
+                    var text = (node.innerText || node.textContent || '').toLowerCase().replace(/\s+/g, ' ');
                     var fixed = false;
                     try { fixed = window.getComputedStyle(node).position === 'fixed'; } catch (e) {}
                     if (fixed && text.indexOf('this app is user-hosted on') >= 0 &&
@@ -447,7 +447,7 @@ class MainActivity : Activity() {
                       node.style.setProperty('visibility', 'hidden', 'important');
                       node.style.setProperty('pointer-events', 'none', 'important');
                       document.querySelectorAll('head style').forEach(function(style) {
-                        if (/body\\s*\\{\\s*padding-bottom:\\s*2\\.6em\\s*\\}/i.test(style.textContent || '')) style.remove();
+                        if (/body\s*\{\s*padding-bottom:\s*2\.6em\s*\}/i.test(style.textContent || '')) style.remove();
                       });
                       return;
                     }
