@@ -77,6 +77,10 @@ class MainActivity : Activity() {
     private val periodicUpdateCheck = object : Runnable {
         override fun run() {
             if (!activityResumed || updateDialogShown) return
+            if (updateCheckInProgress) {
+                scheduleNextUpdateCheck()
+                return
+            }
             checkForUpdateInBackground()
         }
     }
