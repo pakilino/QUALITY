@@ -165,6 +165,7 @@ class MainActivity : Activity() {
 
             override fun onPageFinished(view: WebView, url: String) {
                 if (Uri.parse(url).host != Uri.parse(homeUrl).host) return
+                hideBasicDeployNotice(view)
                 view.evaluateJavascript("(document.body && document.body.innerText ? document.body.innerText : '').toLowerCase()") { result ->
                     val pageText = result.orEmpty()
                     val isWakePage = listOf("waking up", "container is starting", "starting your container", "container is waking", "please wait while").any { pageText.contains(it) }
@@ -425,6 +426,44 @@ class MainActivity : Activity() {
             waitingForInstallPermission = false
             pendingApkFile?.let { if (it.exists()) openPackageInstaller(it) }
         }
+    }
+
+    // BasicDeploy injects a fixed hosting-disclaimer banner into the hosted HTML.
+    // Hide only that exact platform banner; leave the school's own footer untouched.
+    private fun hideBasicDeployNotice(view: WebView) {
+        val script = """
+            (function() {
+              function hideNotice() {
+                var links = document.querySelectorAll('a[href*="basicdeploy.com/report"]');
+                links.forEach(function(link) {
+                  var node = link;
+                  for (var i = 0; node && i < 6 && node !== document.body; i++, node = node.parentElement) {
+                    var text = (node.innerText || node.textContent || '').toLowerCase().replace(/\\s+/g, ' ');
+                    var fixed = false;
+                    try { fixed = window.getComputedStyle(node).position === 'fixed'; } catch (e) {}
+                    if (fixed && text.indexOf('this app is user-hosted on') >= 0 &&
+                        text.indexOf('not reviewed or endorsed') >= 0 && text.indexOf('report abuse') >= 0) {
+                      node.style.setProperty('display', 'none', 'important');
+                      node.style.setProperty('visibility', 'hidden', 'important');
+                      node.style.setProperty('pointer-events', 'none', 'important');
+                      document.querySelectorAll('head style').forEach(function(style) {
+                        if (/body\\s*\\{\\s*padding-bottom:\\s*2\\.6em\\s*\\}/i.test(style.textContent || '')) style.remove();
+                      });
+                      return;
+                    }
+                  }
+                });
+              }
+              hideNotice();
+              if (!window.__kqpsBasicDeployNoticeObserver && window.MutationObserver && document.documentElement) {
+                window.__kqpsBasicDeployNoticeObserver = new MutationObserver(hideNotice);
+                window.__kqpsBasicDeployNoticeObserver.observe(document.documentElement, {
+                  childList: true, subtree: true, characterData: true
+                });
+              }
+            })();
+        """.trimIndent()
+        view.evaluateJavascript(script, null)
     }
 
     private fun scheduleSilentRetry() {
