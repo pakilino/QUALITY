@@ -105,7 +105,7 @@ class MainActivity : Activity() {
                 silentRetryCount = 0
                 visibility = View.GONE
                 loadingOverlay.visibility = View.VISIBLE
-                web.loadUrl(homeUrl)
+                web.loadUrl(homeUrl, mapOf("Cache-Control" to "no-cache"))
             }
         }
         content.addView(errorOverlay, FrameLayout.LayoutParams(-1, -1))
