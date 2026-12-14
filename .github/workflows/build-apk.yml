@@ -89,13 +89,13 @@ jobs:
           test -s "$KEYSTORE_PATH"
           chmod 600 "$KEYSTORE_PATH"
 
-      - name: Build Quality School 0.0.3
+      - name: Build Quality School 0.0.4
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/quality-school-release.jks
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: gradle --no-daemon -PappVersionCode=5 -PappVersionName=0.0.3 :app:assembleRelease
+        run: gradle --no-daemon -PappVersionCode=6 -PappVersionName=0.0.4 :app:assembleRelease
 
       - name: Verify target APK signature
         run: |
@@ -109,7 +109,7 @@ jobs:
       - name: Upload target APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: quality-school-0.0.3-apk
+          name: quality-school-0.0.4-apk
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
@@ -118,9 +118,9 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.0.3
-          name: Quality School 0.0.3
-          body: Quality School Android update, version 0.0.3. Test release to verify that version 0.0.2 detects and downloads version 0.0.3.
+          tag_name: v0.0.4
+          name: Quality School 0.0.4
+          body: Quality School Android update, version 0.0.4. Includes clearer connection failure handling for weak or unavailable networks.
           files: |
             app/build/outputs/apk/release/app-release.apk
           overwrite_files: true
