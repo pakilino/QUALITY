@@ -734,9 +734,6 @@ private class PullToRefreshLayout(
                     return true
                 }
             }
-            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
-                dragging = false
-            }
         }
         return refreshing
     }
