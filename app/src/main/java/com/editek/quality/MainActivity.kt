@@ -14,6 +14,7 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.concurrent.Executors
 import android.animation.ValueAnimator
 import android.content.Intent
@@ -50,7 +51,7 @@ class MainActivity : Activity() {
     private lateinit var loadingOverlay: FrameLayout
     private lateinit var errorOverlay: LinearLayout
     private val homeUrl = "https://4ebwo9yw.basicdeploy.com/"
-    private val releaseApiUrl = "https://4ebwo9yw.basicdeploy.com/app-version.json"
+    private val releaseApiUrl = "https://github.com/pakilino/QUALITY/releases/latest/download/app-version.json"
     private val updateExecutor = Executors.newSingleThreadExecutor()
     private var activeDownloadId = -1L
     private var pendingApkFile: File? = null
@@ -251,7 +252,7 @@ class MainActivity : Activity() {
     }
 
 
-    private data class UpdateInfo(val version: String, val apkUrl: String)
+    private data class UpdateInfo(val version: String, val apkUrl: String, val apkSha256: String)
 
     private fun checkForUpdateThenLaunch(savedInstanceState: Bundle?) {
         startupUpdateCheckPending = true
@@ -304,9 +305,12 @@ class MainActivity : Activity() {
                         val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
                         val version = json.optString("version", "")
                         val apkUrl = json.optString("apkUrl", "")
-                        if (version.isNotBlank() && apkUrl.startsWith("https://") &&
+                        val apkSha256 = json.optString("apkSha256", "").trim().lowercase()
+                        if (version.matches(Regex("^\\d+\\.\\d+\\.\\d+$")) &&
+                            isTrustedApkUrl(apkUrl) &&
+                            apkSha256.matches(Regex("^[a-f0-9]{64}$")) &&
                             compareVersions(version, BuildConfig.VERSION_NAME) > 0) {
-                            update = UpdateInfo(version, apkUrl)
+                            update = UpdateInfo(version, apkUrl, apkSha256)
                         }
                     }
                 } finally {
@@ -319,6 +323,21 @@ class MainActivity : Activity() {
                 updateCheckInProgress = false
                 onComplete(update)
             }
+        }
+    }
+
+    private fun isTrustedApkUrl(raw: String): Boolean {
+        return try {
+            val uri = Uri.parse(raw)
+            uri.scheme == "https" &&
+                uri.host == "github.com" &&
+                uri.userInfo == null &&
+                uri.port == -1 &&
+                (uri.path ?: "").startsWith("/pakilino/QUALITY/releases/download/") &&
+                uri.query.isNullOrEmpty() &&
+                uri.fragment.isNullOrEmpty()
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -373,6 +392,10 @@ class MainActivity : Activity() {
     }
 
     private fun downloadUpdate(update: UpdateInfo) {
+        if (!isTrustedApkUrl(update.apkUrl) || !update.apkSha256.matches(Regex("(?i)^[a-f0-9]{64}$"))) {
+            showUpdateDownloadError()
+            return
+        }
         try {
             val name = "quality-school-" + update.version + ".apk"
             pendingApkFile = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), name)
@@ -420,14 +443,50 @@ class MainActivity : Activity() {
             val apk = pendingApkFile
             if (apk != null && apk.exists() && apk.length() > 0) {
                 updateProgressBar?.progress = 100
-                updateProgressLabel?.text = "100%  •  Download complete"
-                updateActionButton?.isEnabled = true
-                updateActionButton?.text = "Install Update"
+                updateProgressLabel?.text = "Verifying update integrity…"
+                updateActionButton?.isEnabled = false
+                verifyDownloadedUpdate(apk, updateTarget?.apkSha256.orEmpty())
             } else showUpdateDownloadError()
         } else if (state == DownloadManager.STATUS_FAILED) {
             progressHandler.removeCallbacks(progressTask)
             activeDownloadId = -1L
             showUpdateDownloadError()
+        }
+    }
+
+    private fun verifyDownloadedUpdate(file: File, expectedSha256: String) {
+        if (!expectedSha256.matches(Regex("(?i)^[a-f0-9]{64}$"))) {
+            file.delete()
+            showUpdateDownloadError()
+            return
+        }
+        updateExecutor.execute {
+            val actualSha256 = try {
+                val digest = MessageDigest.getInstance("SHA-256")
+                file.inputStream().buffered().use { input ->
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        digest.update(buffer, 0, count)
+                    }
+                }
+                digest.digest().joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+            } catch (_: Exception) {
+                ""
+            }
+            runOnUiThread {
+                if (!isFinishing && file.exists() && file.length() > 0 &&
+                    actualSha256.equals(expectedSha256, ignoreCase = true)) {
+                    updateProgressLabel?.text = "Download verified successfully"
+                    updateActionButton?.isEnabled = true
+                    updateActionButton?.text = "Install Update"
+                } else {
+                    file.delete()
+                    pendingApkFile = null
+                    showUpdateDownloadError()
+                }
+            }
         }
     }
 
