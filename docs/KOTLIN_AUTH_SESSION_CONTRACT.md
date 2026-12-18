@@ -21,7 +21,7 @@
 | Password changes | Revoke all other sessions but preserve current session | Match exact current-session exception |
 | Admin password reset | Revoke all sessions for target account | Revoke all sessions belonging to target identity |
 
-**Critical implementation note:** Express session cookies are signed values, not opaque unsigned IDs. Kotlin must not invent a new cookie format while claiming compatibility. Verify the exact Express cookie-signature encoding, HMAC algorithm, URL encoding and PostgreSQL session row shape using synthetic sessions in a disposable PostgreSQL instance before any shared-session rollout.
+**Critical implementation note:** Express session cookies are signed values, not opaque unsigned IDs. The lockfile resolves `express-session` 1.19.0, `cookie-signature` 1.0.7 and `cookie` 0.7.2. The reference signing algorithm is HMAC-SHA256 over the UTF-8 session ID, standard Base64 with trailing `=` removed, and the decoded cookie value is `s:<session-id>.<signature>`. The Kotlin verifier in `ExpressSessionCookie` accepts the already-decoded cookie value; the HTTP adapter must separately implement compatible cookie parsing and percent-decoding (not treating `+` as a space). The verifier is tested only with a synthetic fixture. PostgreSQL session row shape and URL-encoded header parsing still require dedicated compatibility tests before any shared-session rollout.
 
 ## 2. Authentication contract
 
