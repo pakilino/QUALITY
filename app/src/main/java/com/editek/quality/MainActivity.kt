@@ -33,6 +33,7 @@ import android.view.ViewGroup
 import android.view.ViewConfiguration
 import android.view.animation.LinearInterpolator
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -46,6 +47,7 @@ import android.widget.TextView
 
 class MainActivity : Activity() {
     private lateinit var web: WebView
+    @Volatile private var navigationMenuOpen = false
     private lateinit var pullRefreshLayout: PullToRefreshLayout
     private var pullToRefreshInProgress = false
     private lateinit var loadingOverlay: FrameLayout
@@ -101,9 +103,10 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.WHITE)
         }
-        pullRefreshLayout = PullToRefreshLayout(this, { refreshCurrentPage() }, { web.scrollY <= 0 })
+        pullRefreshLayout = PullToRefreshLayout(this, { refreshCurrentPage() }, { web.scrollY <= 0 && !navigationMenuOpen })
         val content = pullRefreshLayout
         web = WebView(this)
+        web.addJavascriptInterface(NavigationMenuBridge(), "KqpsNativeMenu")
         content.addView(web, FrameLayout.LayoutParams(-1, -1))
 
         loadingOverlay = FrameLayout(this).apply {
@@ -207,6 +210,7 @@ class MainActivity : Activity() {
                 // Restore normal caching after the fresh page and its resources have loaded.
                 view.settings.cacheMode = WebSettings.LOAD_DEFAULT
                 hideBasicDeployNotice(view)
+                enableAndroidMenuScrolling(view)
                 view.evaluateJavascript("(document.body && document.body.innerText ? document.body.innerText : '').toLowerCase()") { result ->
                     val pageText = result.orEmpty()
                     val isWakePage = listOf("waking up", "container is starting", "starting your container", "container is waking", "please wait while").any { pageText.contains(it) }
@@ -586,6 +590,50 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
+    /** Receives only the menu-open state from the trusted school portal loaded in this WebView. */
+    private inner class NavigationMenuBridge {
+        @JavascriptInterface
+        fun setMenuOpen(open: Boolean) {
+            navigationMenuOpen = open
+        }
+    }
+
+    /**
+     * The sidebar is an independently scrolling panel inside the WebView. On Android,
+     * the native pull-to-refresh parent must not intercept gestures while that panel is open.
+     * Explicit vertical overflow/touch rules also make the drawer reliably scrollable in WebView.
+     */
+    private fun enableAndroidMenuScrolling(view: WebView) {
+        val script = """
+            (function() {
+              var styleId = 'kqps-android-menu-scroll';
+              if (!document.getElementById(styleId)) {
+                var style = document.createElement('style');
+                style.id = styleId;
+                style.textContent = '@media (max-width: 800px) {' +
+                  '#side { height:100vh !important; max-height:100vh !important; overflow-y:auto !important; overflow-x:hidden !important; -webkit-overflow-scrolling:touch !important; overscroll-behavior-y:contain !important; touch-action:pan-y !important; }' +
+                  '#side .nav, #side button { touch-action:pan-y !important; }' +
+                  '}';
+                (document.head || document.documentElement).appendChild(style);
+              }
+              var side = document.getElementById('side');
+              if (!side) {
+                try { window.KqpsNativeMenu.setMenuOpen(false); } catch (e) {}
+                return;
+              }
+              function syncMenuState() {
+                try { window.KqpsNativeMenu.setMenuOpen(side.classList.contains('open')); } catch (e) {}
+              }
+              syncMenuState();
+              if (!side.__kqpsNativeMenuObserver && window.MutationObserver) {
+                side.__kqpsNativeMenuObserver = new MutationObserver(syncMenuState);
+                side.__kqpsNativeMenuObserver.observe(side, { attributes:true, attributeFilter:['class'] });
+              }
+            })();
+        """.trimIndent()
+        view.evaluateJavascript(script, null)
+    }
+
     // BasicDeploy injects a fixed hosting-disclaimer banner into the hosted HTML.
     // Hide only that exact platform banner; leave the school's own footer untouched.
     private fun hideBasicDeployNotice(view: WebView) {
@@ -706,6 +754,7 @@ class MainActivity : Activity() {
         updateProgressDialog?.dismiss()
         updateExecutor.shutdownNow()
         if (this::web.isInitialized) {
+            web.removeJavascriptInterface("KqpsNativeMenu")
             web.stopLoading()
             web.destroy()
         }
