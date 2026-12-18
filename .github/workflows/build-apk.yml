@@ -1,7 +1,7 @@
 name: Build Android APK
 on:
   push:
-    branches: [main]
+    branches: [main, fix/android-menu-navigation]
   workflow_dispatch:
 
 permissions:
@@ -169,7 +169,7 @@ jobs:
           retention-days: 14
 
       - name: Publish versioned APK release for in-app updates
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/android-menu-navigation'
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
