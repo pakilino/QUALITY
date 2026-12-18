@@ -103,7 +103,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.WHITE)
         }
-        pullRefreshLayout = PullToRefreshLayout(this, { refreshCurrentPage() }, { web.scrollY <= 0 && !navigationMenuOpen })
+        pullRefreshLayout = PullToRefreshLayout(this, { refreshCurrentPage() }, { web.scrollY > 0 || navigationMenuOpen })
         val content = pullRefreshLayout
         web = WebView(this)
         web.addJavascriptInterface(NavigationMenuBridge(), "KqpsNativeMenu")
@@ -599,23 +599,13 @@ class MainActivity : Activity() {
     }
 
     /**
-     * The sidebar is an independently scrolling panel inside the WebView. On Android,
-     * the native pull-to-refresh parent must not intercept gestures while that panel is open.
-     * Explicit vertical overflow/touch rules also make the drawer reliably scrollable in WebView.
+     * Track whether the portal drawer is open so the native refresh parent never
+     * intercepts gestures intended for the drawer. Do not override the portal's
+     * own CSS, dimensions, overflow, or button touch behavior.
      */
     private fun enableAndroidMenuScrolling(view: WebView) {
         val script = """
             (function() {
-              var styleId = 'kqps-android-menu-scroll';
-              if (!document.getElementById(styleId)) {
-                var style = document.createElement('style');
-                style.id = styleId;
-                style.textContent = '@media (max-width: 800px) {' +
-                  '#side { height:100vh !important; max-height:100vh !important; overflow-y:auto !important; overflow-x:hidden !important; -webkit-overflow-scrolling:touch !important; overscroll-behavior-y:contain !important; touch-action:pan-y !important; }' +
-                  '#side .nav, #side button { touch-action:pan-y !important; }' +
-                  '}';
-                (document.head || document.documentElement).appendChild(style);
-              }
               var side = document.getElementById('side');
               if (!side) {
                 try { window.KqpsNativeMenu.setMenuOpen(false); } catch (e) {}
