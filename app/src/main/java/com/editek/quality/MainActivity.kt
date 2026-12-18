@@ -168,7 +168,7 @@ class MainActivity : Activity() {
             userAgentString = "$userAgentString QualitySchool/${BuildConfig.VERSION_NAME}"
             domStorageEnabled = true
             databaseEnabled = false
-            cacheMode = WebSettings.LOAD_DEFAULT
+            cacheMode = WebSettings.LOAD_NO_CACHE
             loadsImagesAutomatically = true
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             setSupportZoom(true)
@@ -203,6 +203,9 @@ class MainActivity : Activity() {
 
             override fun onPageFinished(view: WebView, url: String) {
                 if (Uri.parse(url).host != Uri.parse(homeUrl).host) return
+                // The first document is fetched without cache so menu/navigation fixes are current.
+                // Restore normal caching after the fresh page and its resources have loaded.
+                view.settings.cacheMode = WebSettings.LOAD_DEFAULT
                 hideBasicDeployNotice(view)
                 view.evaluateJavascript("(document.body && document.body.innerText ? document.body.innerText : '').toLowerCase()") { result ->
                     val pageText = result.orEmpty()
@@ -353,8 +356,15 @@ class MainActivity : Activity() {
     }
 
     private fun launchSchoolPortal(savedInstanceState: Bundle?) {
-        val restored = savedInstanceState?.let { web.restoreState(it) }
-        if (restored == null) web.loadUrl(homeUrl)
+        // Do not restore an older cached WebView document: it can retain stale menu JavaScript.
+        // Clear only WebView's resource cache; cookies/session remain intact.
+        web.stopLoading()
+        web.clearCache(true)
+        web.settings.cacheMode = WebSettings.LOAD_NO_CACHE
+        web.loadUrl(
+            homeUrl,
+            mapOf("Cache-Control" to "no-cache, no-store", "Pragma" to "no-cache")
+        )
     }
 
     private fun showMandatoryUpdate(update: UpdateInfo) {
