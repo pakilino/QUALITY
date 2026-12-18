@@ -817,6 +817,11 @@ private class PullToRefreshLayout(
     private var dragging = false
     private var refreshing = false
     private var dragDistance = 0f
+    // Keep the entire app header free from native pull-to-refresh interception.
+    // Header controls (especially the hamburger button) must receive their full
+    // DOWN/MOVE/UP sequence in the WebView even if a finger drifts vertically.
+    private val protectedHeaderHeight = (112 * resources.displayMetrics.density).toInt()
+    private var touchStartedInHeader = false
 
     init {
         addView(indicator, LayoutParams(indicatorSize, indicatorSize, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
@@ -830,11 +835,15 @@ private class PullToRefreshLayout(
                 downX = event.x
                 downY = event.y
                 dragging = false
+                touchStartedInHeader = event.y <= protectedHeaderHeight
                 if (!refreshing) indicator.visibility = View.GONE
                 return false
             }
             android.view.MotionEvent.ACTION_MOVE -> {
                 if (refreshing) return true
+                // Never let pull-to-refresh steal gestures that began in the
+                // header, where the portal's navigation and account controls live.
+                if (touchStartedInHeader) return false
                 val dx = event.x - downX
                 val dy = event.y - downY
                 if (!canScrollUp() && dy > touchSlop && dy > kotlin.math.abs(dx) * 1.15f) {
@@ -868,12 +877,14 @@ private class PullToRefreshLayout(
                     resetIndicator()
                 }
                 dragging = false
+                touchStartedInHeader = false
                 dragDistance = 0f
                 return true
             }
             android.view.MotionEvent.ACTION_CANCEL -> {
                 resetIndicator()
                 dragging = false
+                touchStartedInHeader = false
                 dragDistance = 0f
                 return true
             }
