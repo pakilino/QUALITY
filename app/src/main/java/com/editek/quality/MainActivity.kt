@@ -619,6 +619,38 @@ class MainActivity : Activity() {
                 side.__kqpsNativeMenuObserver = new MutationObserver(syncMenuState);
                 side.__kqpsNativeMenuObserver.observe(side, { attributes:true, attributeFilter:['class'] });
               }
+
+              // Android WebView touch fallback: the portal's CSP bridge handles
+              // delegated click events, but some WebView builds fail to deliver
+              // the synthesized click after a touch on the fixed header button.
+              // Handle the real touchend directly and remove the delegated
+              // attribute so the same tap cannot toggle the drawer twice.
+              if (!window.__kqpsAndroidMenuTouchBound) {
+                window.__kqpsAndroidMenuTouchBound = true;
+                var menuSelector = '.hamb, .side-menu-toggle';
+                document.querySelectorAll(menuSelector).forEach(function(button) {
+                  button.removeAttribute('data-csp-onclick');
+                });
+                document.addEventListener('touchend', function(event) {
+                  var button = event.target && event.target.closest ? event.target.closest(menuSelector) : null;
+                  if (!button) return;
+                  event.preventDefault();
+                  event.stopImmediatePropagation();
+                  button.__kqpsMenuTouchAt = Date.now();
+                  if (typeof window.toggleNavigationMenu === 'function') window.toggleNavigationMenu();
+                }, { capture:true, passive:false });
+                document.addEventListener('click', function(event) {
+                  var button = event.target && event.target.closest ? event.target.closest(menuSelector) : null;
+                  if (!button) return;
+                  event.preventDefault();
+                  event.stopImmediatePropagation();
+                  if (button.__kqpsMenuTouchAt && Date.now() - button.__kqpsMenuTouchAt < 1000) {
+                    button.__kqpsMenuTouchAt = 0;
+                    return;
+                  }
+                  if (typeof window.toggleNavigationMenu === 'function') window.toggleNavigationMenu();
+                }, true);
+              }
             })();
         """.trimIndent()
         view.evaluateJavascript(script, null)
