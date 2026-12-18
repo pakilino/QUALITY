@@ -8,7 +8,7 @@ data class AppConfig(
 ) {
     companion object {
         fun fromEnvironment(env: Map<String, String> = System.getenv()): AppConfig {
-            val environment = env["KQPS_ENV"]?.trim()?.lowercase().takeUnless { it.isNullOrEmpty() } ?: "local"
+            val environment = env["KQPS_ENV"]?.trim()?.lowercase().takeUnless { it.isNullOrEmpty() } ?: "production"
             require(environment in setOf("local", "test", "staging", "production")) {
                 "KQPS_ENV must be local, test, staging, or production."
             }
