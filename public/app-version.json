@@ -1,0 +1,6 @@
+{
+  "version": "0.0.11",
+  "mandatory": true,
+  "apkUrl": "https://github.com/pakilino/QUALITY/releases/download/v0.0.11/app-release.apk",
+  "apkSha256": "4051bfdadea5a226170a512bbbdc145608a87e43823d7334bb832c3da5948801"
+}

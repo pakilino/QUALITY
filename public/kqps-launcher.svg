@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+ <defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#10295f"/><stop offset="1" stop-color="#2460d8"/></linearGradient>
+  <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffe69a"/><stop offset="1" stop-color="#f4b83f"/></linearGradient>
+  <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="7" stdDeviation="8" flood-color="#07183d" flood-opacity=".35"/></filter>
+ </defs>
+ <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+ <circle cx="256" cy="256" r="206" fill="none" stroke="#ffffff" stroke-opacity=".13" stroke-width="4"/>
+ <!-- graduation cap -->
+ <g filter="url(#shadow)" transform="translate(0 4)"><path d="M104 150 256 92 408 150 256 208Z" fill="url(#gold)" stroke="#fff0bf" stroke-width="5" stroke-linejoin="round"/><path d="M157 171v53c56 38 142 38 198 0v-53l-99 38Z" fill="#f3bd4d" stroke="#fff0bf" stroke-width="5"/><path d="M407 151v75" stroke="#ffe69a" stroke-width="8" stroke-linecap="round"/><circle cx="407" cy="232" r="10" fill="#ffe69a"/></g>
+ <!-- book base -->
+ <g filter="url(#shadow)"><path d="M92 336c54-23 112-17 164 13 52-30 110-36 164-13v83c-56-21-112-15-164 16-52-31-108-37-164-16Z" fill="#f7fbff" stroke="#d5e5ff" stroke-width="7" stroke-linejoin="round"/><path d="M256 349v86" stroke="#9ab8ed" stroke-width="6"/><path d="M116 355c43-13 82-10 117 6M396 355c-43-13-82-10-117 6" fill="none" stroke="#b5c9ec" stroke-width="5" stroke-linecap="round"/></g>
+ <!-- small checklist and chart details -->
+ <g fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity=".95"><path d="m82 259 12 12 22-26"/><path d="M128 260h30"/><path d="m385 262 12 12 22-26"/><path d="M431 263h15"/><path d="M383 302v-13m24 13v-29m24 29v-43"/></g>
+ <!-- central, highly legible wordmark -->
+ <rect x="67" y="220" width="378" height="94" rx="27" fill="#ffffff" stroke="#f5c65c" stroke-width="7" filter="url(#shadow)"/>
+ <text x="256" y="287" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="92" font-weight="900" letter-spacing="0" fill="#163b89">KQPS</text>
+</svg>

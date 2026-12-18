@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "Kabale Quality Primary School",
+  "short_name": "KQPS",
+  "description": "Kabale Quality Primary School management application",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#10295f",
+  "theme_color": "#10295f",
+  "icons": [
+    {
+      "src": "/kqps-launcher.svg?v=20261212-kqps",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

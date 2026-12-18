@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head><link id="kqps-inline-style-rules" rel="stylesheet" href="/inline-style-classes.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>School Fees Payment · KABALE QUALITY PRIMARY SCHOOL</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:20px;background:#f3f6fb;color:#172033;font-family:Arial,sans-serif}.wrap{max-width:560px;margin:6vh auto}.panel{background:#fff;border:1px solid #dce3ee;border-radius:16px;padding:24px;box-shadow:0 12px 32px #0f172a12}.brand{font-size:13px;font-weight:800;letter-spacing:.08em;color:#1746a2}h1{font-size:25px;margin:10px 0 6px}p{line-height:1.55;color:#526078}.field{margin:18px 0}.field label{display:block;font-weight:700;margin-bottom:7px}.field input{width:100%;padding:13px;border:1px solid #cbd5e1;border-radius:9px;font-size:17px}button{width:100%;padding:13px;border:0;border-radius:9px;background:#1746a2;color:#fff;font-size:16px;font-weight:700;cursor:pointer}button:disabled{opacity:.55;cursor:not-allowed}.details{display:none;margin-top:18px;padding:16px;border:1px solid #d8e2f1;border-radius:10px;background:#f8fbff}.details h2{margin:0 0 12px;font-size:18px}.line{display:flex;justify-content:space-between;gap:14px;padding:8px 0;border-bottom:1px solid #e4eaf2}.line:last-child{border:0}.line span:first-child{color:#64748b}.line strong{text-align:right}.balance{font-size:22px;color:#1746a2}.notice{margin-top:14px;padding:12px;border-radius:9px;background:#fff7ed;color:#9a3412;line-height:1.5}.error{background:#fef2f2;color:#991b1b}.small{font-size:12px;color:#64748b;margin-top:16px}
+</style>
+</head>
+<body>
+<main class="wrap">
+<section class="panel">
+<div class="brand">KABALE QUALITY PRIMARY SCHOOL</div>
+<h1>Verify pupil fee details</h1>
+<p>Enter the pupil's eight-digit payment code to check the pupil's name, class and current outstanding school-fee balance before making a payment.</p>
+<form id="lookupForm">
+<div class="field"><label for="paymentCode">Pupil payment code</label><input id="paymentCode" inputmode="numeric" autocomplete="off" maxlength="8" pattern="[0-9]{8}" placeholder="Example: 02508811" required></div>
+<button id="lookupButton" type="submit">Verify payment code</button>
+</form>
+<div id="message" aria-live="polite"></div>
+<section class="details" id="details">
+<h2>Confirm these pupil details</h2>
+<div class="line"><span>School</span><strong id="schoolName"></strong></div>
+<div class="line"><span>Pupil</span><strong id="pupilName"></strong></div>
+<div class="line"><span>Class</span><strong id="pupilClass"></strong></div>
+<div class="line"><span>Outstanding balance</span><strong class="balance" id="pupilBalance"></strong></div>
+<div class="line"><span>Payment deadline</span><strong id="pupilDeadline"></strong></div>
+<div id="feeState" class="notice"></div><div id="creditPolicy" class="notice" data-style-css="display:none"></div>
+</section>
+<section class="details" id="testPayment" data-style-css="display:none">
+ <h2>Mobile-money integration test</h2>
+ <div class="notice">TEST MODE ONLY — this is a simulator. No MTN/Airtel network is contacted, no money is collected, no live balance is changed, and no official receipt is issued.</div>
+ <form id="testPaymentForm">
+  <div class="field"><label for="testProvider">Test provider</label><select id="testProvider" data-style-css="width:100%;padding:13px;border:1px solid #cbd5e1;border-radius:9px;font-size:16px"><option value="MTN">MTN Mobile Money (simulation)</option><option value="AIRTEL">Airtel Money (simulation)</option></select></div>
+  <div class="field"><label for="testPhone">Payer phone number</label><input id="testPhone" type="tel" inputmode="tel" placeholder="e.g. +2567XXXXXXXX" required></div>
+  <div class="field"><label for="testAmount">Test amount (UGX)</label><input id="testAmount" type="number" min="1" step="1" required></div>
+  <div class="field"><label for="testScenario">Simulated provider response</label><select id="testScenario" data-style-css="width:100%;padding:13px;border:1px solid #cbd5e1;border-radius:9px;font-size:16px"><option value="successful">Payment successful</option><option value="pending">Payment pending</option><option value="failed">Payment failed</option></select></div>
+  <button id="testPayButton" type="submit">Run test payment</button>
+ </form>
+ <div id="testPaymentResult" aria-live="polite"></div>
+</section>
+<p class="small">Official MTN and Airtel collections remain disabled until the school's sandbox credentials and callback settings are securely configured. Test transactions are stored separately from live Finance records.</p>
+</section>
+</main>
+<script>
+const form=document.getElementById('lookupForm'),codeInput=document.getElementById('paymentCode'),button=document.getElementById('lookupButton'),message=document.getElementById('message'),details=document.getElementById('details'),testPayment=document.getElementById('testPayment'),creditPolicy=document.getElementById('creditPolicy');
+let verifiedPupil=null;
+const money=value=>'UGX '+Number(value||0).toLocaleString('en-US');
+form.addEventListener('submit',async event=>{
+ event.preventDefault();message.className='';message.textContent='';details.style.display='none';testPayment.style.display='none';creditPolicy.style.display='none';verifiedPupil=null;
+ const paymentCode=codeInput.value.trim();if(!/^\d{8}$/.test(paymentCode)){message.className='notice error';message.textContent='Enter exactly eight digits.';return;}
+ button.disabled=true;button.textContent='Verifying…';
+ try{
+  const response=await fetch('/api/public/finance/lookup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({paymentCode})});
+  const result=await response.json();if(!response.ok)throw new Error(result.error||'Payment code could not be verified.');
+  document.getElementById('schoolName').textContent=result.school;
+  document.getElementById('pupilName').textContent='Payment code verified';
+  document.getElementById('pupilClass').textContent=result.pupil.className;
+  document.getElementById('pupilBalance').textContent=money(result.pupil.outstandingBalance);
+  document.getElementById('pupilDeadline').textContent=result.pupil.deadline?new Date(result.pupil.deadline).toLocaleDateString():'Not set';
+  document.getElementById('feeState').textContent=result.pupil.feeAssigned?'Confirm the displayed class and outstanding balance before proceeding.':'Fees have not yet been assigned to this pupil. Please contact the school office.';
+  verifiedPupil={paymentCode,pupil:result.pupil};details.style.display='block';
+  if(String(result.pupil.className).trim().toUpperCase()==='P7'){creditPolicy.style.display='block';creditPolicy.textContent='P7 payments through MTN or Airtel must not exceed the displayed outstanding balance. Any amount above the balance will be rejected.';}else{creditPolicy.style.display='block';creditPolicy.textContent='Any excess payment is retained as pupil credit and carried forward to the next term or academic year/class. Nursery follows the same credit rules as P1–P6.';}
+  if(result.pupil.feeAssigned&&Number(result.pupil.outstandingBalance)>0){testPayment.style.display='block';document.getElementById('testAmount').max=String(result.pupil.outstandingBalance);document.getElementById('testAmount').value=String(Math.floor(Number(result.pupil.outstandingBalance)));}
+
+ }catch(error){message.className='notice error';message.textContent=error.message||'Payment details could not be checked.';}
+ finally{button.disabled=false;button.textContent='Verify payment code';}
+});
+document.getElementById('testPaymentForm').addEventListener('submit',async event=>{
+ event.preventDefault();const resultBox=document.getElementById('testPaymentResult'),payButton=document.getElementById('testPayButton');resultBox.className='notice';resultBox.textContent='Submitting isolated test transaction…';
+ if(!verifiedPupil){resultBox.className='notice error';resultBox.textContent='Verify the pupil payment code first.';return;}
+ const amount=Number(document.getElementById('testAmount').value);if(verifiedPupil.pupil.className.trim().toUpperCase()==='P7'&&amount>Number(verifiedPupil.pupil.outstandingBalance)){resultBox.className='notice error';resultBox.textContent='P7 payments cannot exceed the outstanding balance shown above.';return;}const idempotencyKey='test-'+(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(16).slice(2));
+ payButton.disabled=true;
+ try{const response=await fetch('/api/public/finance/test-payment',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({paymentCode:verifiedPupil.paymentCode,provider:document.getElementById('testProvider').value,payerPhone:document.getElementById('testPhone').value.trim(),amount,scenario:document.getElementById('testScenario').value,idempotencyKey})});const data=await response.json();if(!response.ok)throw new Error(data.error||'Test payment failed.');
+  resultBox.className='notice';resultBox.replaceChildren();const heading=document.createElement('strong');heading.textContent='TEST TRANSACTION — SIMULATION ONLY';resultBox.append(heading,document.createElement('br'));[['Provider',data.provider],['Reference',data.transaction_reference],['Amount',money(data.amount)],['Status',String(data.status).toUpperCase()]].forEach(([label,value])=>{resultBox.append(document.createTextNode(label+': '+String(value)),document.createElement('br'));});resultBox.append(document.createElement('br'),document.createTextNode('No money moved. Live fees and official receipts were not changed.'));
+ }catch(error){resultBox.className='notice error';resultBox.textContent=error.message||'Test payment could not be completed.';}finally{payButton.disabled=false;}
+});
+</script>
+<script src="/inline-style-bridge.js" defer></script></body>
+</html>

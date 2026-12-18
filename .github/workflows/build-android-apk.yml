@@ -1,0 +1,35 @@
+name: Build Android APK
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'mobile-webview/**'
+      - '.github/workflows/build-android-apk.yml'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: stable
+      - name: Generate Android project
+        working-directory: mobile-webview
+        run: flutter create . --platforms=android
+      - name: Install dependencies
+        working-directory: mobile-webview
+        run: flutter pub get
+      - name: Analyze and test
+        working-directory: mobile-webview
+        run: |
+          flutter analyze
+          flutter test
+      - name: Build release APK
+        working-directory: mobile-webview
+        run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kabale-quality-primary-school-android-apk
+          path: mobile-webview/build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 30

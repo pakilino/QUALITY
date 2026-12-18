@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10295f">
+<title>KQPS</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#f4f6fa;color:#24324a;font-family:Arial,sans-serif}.panel{width:min(100%,420px);padding:30px 24px;text-align:center;background:#fff;border-radius:16px;box-shadow:0 4px 24px #10295f14}p{font-size:16px;line-height:1.5;margin:0 0 22px}button{border:0;border-radius:9px;padding:12px 22px;background:#214bd0;color:#fff;font-size:15px;font-weight:700;cursor:pointer;min-width:132px}button:disabled{opacity:.7;cursor:wait}#status{font-size:13px;color:#64748b;margin:14px 0 0;min-height:18px}
+</style>
+</head>
+<body>
+<main class="panel">
+<p role="alert">Connection to the server failed. Try again</p>
+<button id="retryButton" type="button">Try again</button>
+<p id="status" role="status" aria-live="polite"></p>
+</main>
+<script>
+(function(){
+  var button=document.getElementById('retryButton');
+  var status=document.getElementById('status');
+  var checking=false;
+  button.addEventListener('click',async function(){
+    if(checking)return;
+    checking=true;
+    button.disabled=true;
+    button.textContent='Checking connection…';
+    status.textContent='Trying to reconnect to KQPS…';
+    try{
+      var response=await fetch('/app-version.json?retry='+Date.now(),{method:'GET',cache:'no-store',credentials:'same-origin'});
+      if(!response.ok)throw new Error('Server unavailable');
+      status.textContent='Connection restored. Opening KQPS…';
+      window.location.replace('/?retry='+Date.now());
+    }catch(error){
+      status.textContent='Still no connection. Please check your internet and try again.';
+      button.disabled=false;
+      button.textContent='Try again';
+      checking=false;
+    }
+  });
+})();
+</script>
+</body>
+</html>

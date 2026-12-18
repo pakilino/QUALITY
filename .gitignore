@@ -1,0 +1,17 @@
+node_modules/
+.runtime/
+.env
+.env.*
+!.env.example
+*.log
+*.pid
+private_backups/
+private-archive/
+.security-review-backup-*/
+*.before-*
+*.jks
+*.keystore
+*.pem
+*.p12
+*.pfx
+.DS_Store
