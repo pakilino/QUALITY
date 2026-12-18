@@ -15,3 +15,7 @@ private-archive/
 *.p12
 *.pfx
 .DS_Store
+# KQPS private runtime credentials
+.google-oauth.env
+.session-secret
+.temporary-password-key
