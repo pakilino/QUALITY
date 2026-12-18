@@ -19,3 +19,4 @@ private-archive/
 .google-oauth.env
 .session-secret
 .temporary-password-key
+.mtn-sandbox-key
