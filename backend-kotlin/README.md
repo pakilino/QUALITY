@@ -26,3 +26,8 @@ The service listens on port 8080 by default. Set `PORT` to change it.
 Do not set `KQPS_ENABLE_DATABASE=true` for staging or production. Do not use production connection strings for this scaffold. Database connectivity will be introduced only after a disposable test database and explicit migration strategy are ready.
 
 This directory is a foundation only. It is not yet a replacement backend and must not be deployed as the live KQPS service.
+
+
+## Continuous integration
+
+The `Kotlin backend checks` GitHub Actions workflow runs `gradle clean test` on pushes and pull requests that change this directory. A successful workflow run is required before this scaffold is treated as build-verified.
