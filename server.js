@@ -198,6 +198,26 @@ await pool.query("CREATE INDEX IF NOT EXISTS ct_login_attempts_updated_idx ON ct
 await pool.query("CREATE TABLE IF NOT EXISTS ct_api_rate_limits(bucket TEXT NOT NULL,ip_hash CHAR(64) NOT NULL,window_started_at TIMESTAMPTZ NOT NULL,request_count INTEGER NOT NULL CHECK(request_count>0),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY(bucket,ip_hash))");
 await pool.query("CREATE INDEX IF NOT EXISTS ct_api_rate_limits_updated_idx ON ct_api_rate_limits(updated_at)");
 await pool.query("ALTER TABLE ct_users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'teacher', ADD COLUMN IF NOT EXISTS assigned_class TEXT DEFAULT 'P4', ADD COLUMN IF NOT EXISTS assigned_stream TEXT DEFAULT 'A', ADD COLUMN IF NOT EXISTS email TEXT, ADD COLUMN IF NOT EXISTS full_name TEXT, ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT FALSE, ADD COLUMN IF NOT EXISTS temporary_password_enc TEXT");
+await pool.query(`CREATE OR REPLACE FUNCTION prevent_last_kqps_admin_removal() RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+ IF OLD.role IN ('admin','Sole Administrator') THEN
+  PERFORM pg_advisory_xact_lock(1380991824,2);
+  IF TG_OP='DELETE' THEN
+   IF NOT EXISTS (SELECT 1 FROM ct_users WHERE id<>OLD.id AND role IN ('admin','Sole Administrator')) THEN
+    RAISE EXCEPTION 'At least one administrator account must remain';
+   END IF;
+  ELSIF NEW.role NOT IN ('admin','Sole Administrator') THEN
+   IF NOT EXISTS (SELECT 1 FROM ct_users WHERE id<>OLD.id AND role IN ('admin','Sole Administrator')) THEN
+    RAISE EXCEPTION 'At least one administrator account must remain';
+   END IF;
+  END IF;
+ END IF;
+ IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+ RETURN NEW;
+END;
+$`);
+await pool.query("DROP TRIGGER IF EXISTS ct_users_preserve_last_admin ON ct_users");
+await pool.query("CREATE TRIGGER ct_users_preserve_last_admin BEFORE DELETE OR UPDATE OF role ON ct_users FOR EACH ROW EXECUTE FUNCTION prevent_last_kqps_admin_removal()");
 await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS ct_users_email_unique ON ct_users(LOWER(email)) WHERE email IS NOT NULL");
 await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS ct_users_unique_class_stream_teacher ON ct_users (LOWER(TRIM(assigned_class)), UPPER(TRIM(assigned_stream))) WHERE role='Class Teacher' AND assigned_class IS NOT NULL AND assigned_stream IS NOT NULL");
 await pool.query("DROP INDEX IF EXISTS ct_users_username_lower_unique");
