@@ -22,6 +22,10 @@ Set the result as the BasicDeploy secret/environment variable `KQPS_BOOTSTRAP_TO
 
 If the variables are not configured, first-run setup is deliberately unavailable; ordinary login continues to work.
 
+## 1a. Preserve at least one administrator
+
+Startup now installs a PostgreSQL trigger on `ct_users` that rejects deletion or demotion of the final `admin` / `Sole Administrator` account. A transaction-scoped advisory lock serializes concurrent attempts, so two simultaneous requests cannot both remove the last two administrators. This is defense in depth; the application-level restrictions remain in place. The trigger does not create an administrator and does not change existing accounts.
+
 ## 2. Database privilege separation — provider/admin action still required
 
 The current runtime database login owns the application tables and cannot create/manage database roles. The database administrator/provider must provision:
