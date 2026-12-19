@@ -1348,7 +1348,7 @@ app.post('/api/finance/payment-codes/:studentId/regenerate',requireDirector,asyn
   await db.query('COMMIT');
   await db.query(`INSERT INTO ct_finance_audit_log(actor_user_id,actor_name,actor_role,action,entity_type,entity_id,details)
    SELECT id,COALESCE(full_name,username,'Director'),role,'Regenerated pupil payment code','pupil', $2, $3::jsonb FROM ct_users WHERE id=$1`,
-   [req.session.user.id,String(studentId),JSON.stringify({pupil:pupil.full_name,reason,oldCode:old?.payment_code||null,newCode:fresh})]);
+   [req.session.user.id,String(studentId),JSON.stringify({pupil:pupil.full_name,reason,previousCodeReplaced:Boolean(old),newCodeIssued:true})]);
   res.json({ok:true,paymentCode:fresh,pupil:pupil.full_name});
  }catch(e){await db.query('ROLLBACK');res.status(500).json({error:'Payment code could not be regenerated.'})}
  finally{db.release()}
