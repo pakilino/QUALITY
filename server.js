@@ -192,11 +192,32 @@ function generateTemporaryPassword(){const pick=a=>a[crypto.randomInt(a.length)]
 function decryptTemporaryPassword(value){const [iv,tag,data]=String(value||'').split('.');if(!iv||!tag||!data)throw new Error('Temporary password is unavailable.');const decipher=crypto.createDecipheriv('aes-256-gcm',credentialKey(),Buffer.from(iv,'base64url'));decipher.setAuthTag(Buffer.from(tag,'base64url'));return Buffer.concat([decipher.update(Buffer.from(data,'base64url')),decipher.final()]).toString('utf8');}
 async function init(){
 await pool.query("CREATE TABLE IF NOT EXISTS ct_users(id SERIAL PRIMARY KEY,username TEXT UNIQUE,salt TEXT,passhash TEXT)");
+await pool.query("CREATE TABLE IF NOT EXISTS ct_security_bootstrap_state(id BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK(id),token_hash TEXT NOT NULL,consumed_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
 await pool.query("CREATE TABLE IF NOT EXISTS ct_login_attempts(key_hash TEXT PRIMARY KEY,failed_attempts INT NOT NULL DEFAULT 0,window_started_at TIMESTAMPTZ NOT NULL,blocked_until TIMESTAMPTZ,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
 await pool.query("CREATE INDEX IF NOT EXISTS ct_login_attempts_updated_idx ON ct_login_attempts(updated_at)");
 await pool.query("CREATE TABLE IF NOT EXISTS ct_api_rate_limits(bucket TEXT NOT NULL,ip_hash CHAR(64) NOT NULL,window_started_at TIMESTAMPTZ NOT NULL,request_count INTEGER NOT NULL CHECK(request_count>0),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY(bucket,ip_hash))");
 await pool.query("CREATE INDEX IF NOT EXISTS ct_api_rate_limits_updated_idx ON ct_api_rate_limits(updated_at)");
 await pool.query("ALTER TABLE ct_users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'teacher', ADD COLUMN IF NOT EXISTS assigned_class TEXT DEFAULT 'P4', ADD COLUMN IF NOT EXISTS assigned_stream TEXT DEFAULT 'A', ADD COLUMN IF NOT EXISTS email TEXT, ADD COLUMN IF NOT EXISTS full_name TEXT, ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT FALSE, ADD COLUMN IF NOT EXISTS temporary_password_enc TEXT");
+await pool.query(`CREATE OR REPLACE FUNCTION prevent_last_kqps_admin_removal() RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+ IF OLD.role IN ('admin','Sole Administrator') THEN
+  PERFORM pg_advisory_xact_lock(1380991824,2);
+  IF TG_OP='DELETE' THEN
+   IF NOT EXISTS (SELECT 1 FROM ct_users WHERE id<>OLD.id AND role IN ('admin','Sole Administrator')) THEN
+    RAISE EXCEPTION 'At least one administrator account must remain';
+   END IF;
+  ELSIF NEW.role NOT IN ('admin','Sole Administrator') THEN
+   IF NOT EXISTS (SELECT 1 FROM ct_users WHERE id<>OLD.id AND role IN ('admin','Sole Administrator')) THEN
+    RAISE EXCEPTION 'At least one administrator account must remain';
+   END IF;
+  END IF;
+ END IF;
+ IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+ RETURN NEW;
+END;
+$`);
+await pool.query("DROP TRIGGER IF EXISTS ct_users_preserve_last_admin ON ct_users");
+await pool.query("CREATE TRIGGER ct_users_preserve_last_admin BEFORE DELETE OR UPDATE OF role ON ct_users FOR EACH ROW EXECUTE FUNCTION prevent_last_kqps_admin_removal()");
 await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS ct_users_email_unique ON ct_users(LOWER(email)) WHERE email IS NOT NULL");
 await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS ct_users_unique_class_stream_teacher ON ct_users (LOWER(TRIM(assigned_class)), UPPER(TRIM(assigned_stream))) WHERE role='Class Teacher' AND assigned_class IS NOT NULL AND assigned_stream IS NOT NULL");
 await pool.query("DROP INDEX IF EXISTS ct_users_username_lower_unique");
@@ -457,8 +478,8 @@ app.get('/auth/google/complete',async(req,res)=>{
   return res.redirect('/');
  }catch(e){console.error('Mobile Google sign-in handoff failed:',e.message);return res.status(500).type('html').send(googleOAuthPage('Sign-in could not be completed','Please return to the app and try again.',500));}
 });
-app.get('/api/status',async(req,res)=>{let r=await pool.query('SELECT COUNT(*)::int n FROM ct_users');res.json({setup:!r.rows[0].n,loggedIn:!!req.session.user})});
-app.post('/api/setup',async(req,res)=>{const b=req.body||{};if(!clean(b.username))return res.status(400).json({error:'Username is required.'});const policyError=passwordPolicyError(b.password);if(policyError)return res.status(400).json({error:policyError});const db=await pool.connect();let created=null;try{await db.query('BEGIN');await db.query('SELECT pg_advisory_xact_lock($1,$2)',[1380991824,1]);const existing=await db.query('SELECT 1 FROM ct_users LIMIT 1');if(existing.rows.length){await db.query('ROLLBACK');return res.status(409).json({error:'Setup already complete'});}const salt=crypto.randomBytes(16).toString('hex');const inserted=await db.query("INSERT INTO ct_users(username,salt,passhash,role,assigned_class,assigned_stream) VALUES($1,$2,$3,'admin',NULL,NULL) RETURNING id,username",[clean(b.username),salt,hash(b.password,salt)]);created=inserted.rows[0];await db.query('COMMIT');}catch(e){try{await db.query('ROLLBACK')}catch{}if(e.code==='23505')return res.status(409).json({error:'Setup already complete'});console.error('Initial administrator setup failed:',e.message);return res.status(500).json({error:'Initial setup could not be completed. Please try again.'});}finally{db.release();}req.session.authenticatedAt=Date.now();req.session.user={...created,role:'Sole Administrator',assigned_class:null,assigned_stream:null};await writeAudit({actorId:created.id,actorName:created.username,actorRole:'Sole Administrator',eventType:'setup',module:'Security',action:'Initial administrator account created',recordLabel:created.username});return res.json({ok:true})});
+app.get('/api/status',async(req,res)=>{const [users,used]=await Promise.all([pool.query('SELECT 1 FROM ct_users LIMIT 1'),pool.query('SELECT 1 FROM ct_security_bootstrap_state WHERE id=TRUE LIMIT 1')]);const expires=Date.parse(process.env.KQPS_BOOTSTRAP_EXPIRES_AT||'');const token=String(process.env.KQPS_BOOTSTRAP_TOKEN||'');const bootstrapWindow=token.length>=32&&Number.isFinite(expires)&&Date.now()<=expires;res.json({setup:!users.rows.length&&!used.rows.length&&bootstrapWindow,loggedIn:!!req.session.user})});
+app.post('/api/setup',async(req,res)=>{const configuredToken=String(process.env.KQPS_BOOTSTRAP_TOKEN||''),suppliedToken=String(req.get('x-kqps-bootstrap-token')||''),expires=Date.parse(process.env.KQPS_BOOTSTRAP_EXPIRES_AT||''),configuredHash=crypto.createHash('sha256').update(configuredToken).digest(),suppliedHash=crypto.createHash('sha256').update(suppliedToken).digest();if(configuredToken.length<32||!Number.isFinite(expires)||Date.now()>expires||!crypto.timingSafeEqual(configuredHash,suppliedHash))return res.status(403).json({error:'A valid, unexpired one-time setup token is required.'});const b=req.body||{};if(!clean(b.username))return res.status(400).json({error:'Username is required.'});const policyError=passwordPolicyError(b.password);if(policyError)return res.status(400).json({error:policyError});const db=await pool.connect();let created=null;try{await db.query('BEGIN');await db.query('SELECT pg_advisory_xact_lock($1,$2)',[1380991824,1]);const existing=await db.query('SELECT 1 FROM ct_users LIMIT 1');const consumed=await db.query('SELECT 1 FROM ct_security_bootstrap_state WHERE id=TRUE FOR UPDATE');if(existing.rows.length||consumed.rows.length){await db.query('ROLLBACK');return res.status(409).json({error:'Setup already complete'});}const salt=crypto.randomBytes(16).toString('hex');const inserted=await db.query("INSERT INTO ct_users(username,salt,passhash,role,assigned_class,assigned_stream) VALUES($1,$2,$3,'admin',NULL,NULL) RETURNING id,username",[clean(b.username),salt,hash(b.password,salt)]);created=inserted.rows[0];await db.query('INSERT INTO ct_security_bootstrap_state(id,token_hash,consumed_at) VALUES(TRUE,$1,NOW())',[configuredHash.toString('hex')]);await db.query('COMMIT');}catch(e){try{await db.query('ROLLBACK')}catch{}if(e.code==='23505')return res.status(409).json({error:'Setup already complete'});console.error('Initial administrator setup failed:',e.message);return res.status(500).json({error:'Initial setup could not be completed. Please try again.'});}finally{db.release();}req.session.authenticatedAt=Date.now();req.session.user={...created,role:'Sole Administrator',assigned_class:null,assigned_stream:null};await writeAudit({actorId:created.id,actorName:created.username,actorRole:'Sole Administrator',eventType:'setup',module:'Security',action:'Initial administrator account created',recordLabel:created.username});return res.json({ok:true})});
 app.post('/api/login',async(req,res)=>{
  const requestId=crypto.randomUUID();
  try{
@@ -1327,7 +1348,7 @@ app.post('/api/finance/payment-codes/:studentId/regenerate',requireDirector,asyn
   await db.query('COMMIT');
   await db.query(`INSERT INTO ct_finance_audit_log(actor_user_id,actor_name,actor_role,action,entity_type,entity_id,details)
    SELECT id,COALESCE(full_name,username,'Director'),role,'Regenerated pupil payment code','pupil', $2, $3::jsonb FROM ct_users WHERE id=$1`,
-   [req.session.user.id,String(studentId),JSON.stringify({pupil:pupil.full_name,reason,oldCode:old?.payment_code||null,newCode:fresh})]);
+   [req.session.user.id,String(studentId),JSON.stringify({pupil:pupil.full_name,reason,previousCodeReplaced:Boolean(old),newCodeIssued:true})]);
   res.json({ok:true,paymentCode:fresh,pupil:pupil.full_name});
  }catch(e){await db.query('ROLLBACK');res.status(500).json({error:'Payment code could not be regenerated.'})}
  finally{db.release()}
