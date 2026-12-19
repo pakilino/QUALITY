@@ -49,7 +49,7 @@ The live process currently runs as root. BasicDeploy must confirm a supported no
 
 ## 5. Payment-code hardening
 
-Existing payment codes are eight-digit numeric bearer credentials and are rate-limited by IP, network, code, and a shared global bucket. Changing their format requires a coordinated database constraint, generator, migration, API validation, and UI compatibility change. This branch does not silently invalidate existing pupil codes. A future migration should introduce a stronger format with a transition plan, preserve old codes only for a defined period, avoid logging code values, and add scheduled cleanup for expired lookup-attempt rows.
+Existing payment codes are eight-digit numeric bearer credentials and are rate-limited by IP, network, code, and a shared global bucket. Changing their format requires a coordinated database constraint, generator, migration, API validation, and UI compatibility change. This branch does not silently invalidate existing pupil codes. The regeneration audit event now records only whether a previous code was replaced and whether a new code was issued; it no longer copies either bearer code into audit details. Historical audit rows, if any, are not rewritten by this patch. A future migration should introduce a stronger format with a transition plan, preserve old codes only for a defined period, and add scheduled cleanup for expired lookup-attempt rows.
 
 ## 6. Verification and deployment gates
 
