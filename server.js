@@ -74,6 +74,22 @@ app.use((req,res,next)=>{
  next();
 });
 // BasicDeploy terminates HTTPS at one trusted proxy; set this before IP-based throttling.
+// Optional password gate used only by isolated KQPS test deployments.
+const TEST_ACCESS_PASSWORD=process.env.TEST_ACCESS_PASSWORD||'';
+if(TEST_ACCESS_PASSWORD){
+ app.use((req,res,next)=>{
+  // Logout must remain callable from the authenticated test page even when
+  // the browser does not attach its HTTP Basic credentials to fetch().
+  if(req.method==='POST'&&req.path==='/api/logout')return next();
+  const header=String(req.headers.authorization||'');
+  if(!header.startsWith('Basic ')){res.setHeader('WWW-Authenticate','Basic realm="KQPS print test", charset="UTF-8"');return res.status(401).type('text/plain').send('Test access required.');}
+  let supplied='';
+  try{const decoded=Buffer.from(header.slice(6),'base64').toString('utf8');const split=decoded.indexOf(':');if(split>=0)supplied=decoded.slice(split+1);}catch{}
+  const expected=Buffer.from(TEST_ACCESS_PASSWORD,'utf8'),actual=Buffer.from(supplied,'utf8');
+  if(actual.length!==expected.length||!crypto.timingSafeEqual(actual,expected)){res.setHeader('WWW-Authenticate','Basic realm="KQPS print test", charset="UTF-8"');return res.status(401).type('text/plain').send('Test access required.');}
+  next();
+ });
+}
 app.set('trust proxy',1);
 let SESSION_SECRET=process.env.SESSION_SECRET;
 if(!SESSION_SECRET){try{SESSION_SECRET=readFileSync(new URL('./.session-secret',import.meta.url),'utf8').trim();}catch(e){if(e.code!=='ENOENT')throw e;}}
@@ -115,7 +131,7 @@ app.use(session({name:SESSION_COOKIE_NAME,secret:SESSION_SECRET,resave:false,sav
 // Revoke other active sessions after password changes or administrator resets.
 async function revokeUserSessions(userId,exceptSid=null){const result=await pool.query("DELETE FROM user_sessions WHERE (sess::jsonb->'user'->>'id')=$1 AND ($2::text IS NULL OR sid<>$2)",[String(userId),exceptSid]);return result.rowCount;}
 // CSRF defence: only accept browser state-changing requests from this app's origin.
-const TRUSTED_APP_ORIGIN='https://4ebwo9yw.basicdeploy.com';
+const TRUSTED_APP_ORIGIN=process.env.TRUSTED_APP_ORIGIN||'https://4ebwo9yw.basicdeploy.com';
 app.use((req,res,next)=>{
  if(!['POST','PUT','PATCH','DELETE'].includes(req.method))return next();
  // Native Android Google sign-in is authenticated by a Google-signed ID token
@@ -485,7 +501,30 @@ app.post('/api/login',async(req,res)=>{
 });
 app.post('/api/admin/change-password',async(req,res)=>{const sessionUser=req.session?.user;if(!sessionUser?.id)return res.status(401).json({error:'Please sign in.'});try{const actor=(await pool.query('SELECT id,username,email,full_name,role,salt,passhash FROM ct_users WHERE id=$1',[sessionUser.id])).rows[0];if(!actor||!['admin','Sole Administrator'].includes(actor.role))return res.status(403).json({error:'Only the Sole Administrator can change this password.'});const current=String(req.body.currentPassword||''),next=String(req.body.newPassword||'');const policyError=passwordPolicyError(next);if(policyError)return res.status(400).json({error:policyError});if(!current||current.length>MAX_PASSWORD_LENGTH)return res.status(403).json({error:'Your current password is incorrect.'});const actual=Buffer.from(hash(current,actor.salt),'hex'),expected=Buffer.from(actor.passhash||'','hex');if(actual.length!==expected.length||!crypto.timingSafeEqual(actual,expected))return res.status(403).json({error:'Your current password is incorrect.'});if(hash(next,actor.salt)===actor.passhash)return res.status(400).json({error:'Choose a password different from your current password.'});const salt=crypto.randomBytes(16).toString('hex');await pool.query('UPDATE ct_users SET salt=$1,passhash=$2,must_change_password=FALSE,temporary_password_enc=NULL WHERE id=$3',[salt,hash(next,salt),actor.id]);await revokeUserSessions(actor.id,req.sessionID);req.session.user.must_change_password=false;await writeAudit({actorId:actor.id,actorName:actor.full_name||actor.username||actor.email,actorEmail:actor.email,actorRole:actor.role,eventType:'password_changed',module:'Security',action:'Administrator changed own password',recordLabel:actor.username||actor.email});res.json({ok:true});}catch(e){console.error('Administrator password change failed:',e.message);if(!res.headersSent)res.status(500).json({error:'Password could not be changed. Please try again.'});}});
 app.post('/api/change-password',async(req,res)=>{const sessionUser=req.session?.user;if(!sessionUser?.id)return res.status(401).json({error:'Please sign in.'});if(sessionUser.must_change_password!==true)return res.status(403).json({error:'Please ask the administrator to initiate a password reset before using this password-change step.'});try{const p=String(req.body?.password||'');const policyError=passwordPolicyError(p);if(policyError)return res.status(400).json({error:policyError});const salt=crypto.randomBytes(16).toString('hex');await pool.query('UPDATE ct_users SET salt=$1,passhash=$2,must_change_password=FALSE WHERE id=$3',[salt,hash(p,salt),sessionUser.id]);await revokeUserSessions(sessionUser.id,req.sessionID);sessionUser.must_change_password=false;return res.json({ok:true});}catch(e){console.error('Forced password change failed:',e.message);if(!res.headersSent)return res.status(500).json({error:'Password could not be changed. Please try again.'});}});
-app.post('/api/logout',async(req,res)=>{try{const u=(await pool.query('SELECT id,email,full_name,username,role FROM ct_users WHERE id=$1',[req.session.user?.id])).rows[0];if(u)await writeAudit({actorId:u.id,actorName:u.full_name||u.username||u.email,actorEmail:u.email,actorRole:u.role,eventType:'logout',module:'Security',action:'User logged out',recordLabel:u.email||u.username});}finally{req.session.destroy(()=>res.json({ok:true}))}});
+app.post('/api/logout',(req,res)=>{
+ const userId=req.session?.user?.id||null;
+ const finish=(error)=>{
+  res.clearCookie(SESSION_COOKIE_NAME,{path:'/',secure:true,sameSite:'lax'});
+  res.clearCookie(LEGACY_SESSION_COOKIE_NAME,{path:'/',secure:true,sameSite:'lax'});
+  if(res.headersSent)return;
+  if(error)return res.status(500).json({error:'Sign-out could not be completed. Please try again.'});
+  return res.json({ok:true});
+ };
+ // Destroy the login session first so a slow audit/database query cannot leave
+ // the Logout button waiting indefinitely.
+ if(!req.session)return finish();
+ req.session.destroy(error=>{
+  finish(error);
+  if(!error&&userId){
+   void (async()=>{
+    try{
+     const u=(await pool.query('SELECT id,email,full_name,username,role FROM ct_users WHERE id=$1',[userId])).rows[0];
+     if(u)await writeAudit({actorId:u.id,actorName:u.full_name||u.username||u.email,actorEmail:u.email,actorRole:u.role,eventType:'logout',module:'Security',action:'User logged out',recordLabel:u.email||u.username});
+    }catch(auditError){console.error('Logout audit record failed:',auditError.message);}
+   })();
+  }
+ });
+});
 app.get('/api/registration/:token',async(req,res)=>{try{const token=String(req.params.token||''),h=crypto.createHash('sha256').update(token).digest('hex');const r=await pool.query("SELECT u.full_name,u.role,u.assigned_class,u.assigned_stream,i.expires_at,i.used_at FROM ct_registration_invites i JOIN ct_users u ON u.id=i.user_id WHERE i.token_hash=$1",[h]);const x=r.rows[0];if(!x)return res.status(404).json({error:'This registration link is invalid.'});if(x.used_at)return res.status(410).json({error:'This registration link has already been used.'});if(new Date(x.expires_at)<=new Date())return res.status(410).json({error:'This registration link has expired. Ask the administrator for a new link.'});res.set('Cache-Control','no-store');res.json({full_name:x.full_name,role:x.role,assigned_class:x.assigned_class,assigned_stream:x.assigned_stream,expires_at:x.expires_at});}catch(e){res.status(500).json({error:'Registration details could not be loaded.'})}});
 app.post('/api/complete-registration',async(req,res)=>{const token=String(req.body?.token||''),email=clean(req.body?.email).toLowerCase(),username=clean(req.body?.username),password=String(req.body?.password||''),confirmation=String(req.body?.confirmation||'');const policyError=passwordPolicyError(password);if(policyError)return res.status(400).json({error:policyError});if(!/^\S+@\S+\.\S+$/.test(email))return res.status(400).json({error:'Enter a valid email address.'});if(!/^[a-zA-Z0-9._-]{3,30}$/.test(username))return res.status(400).json({error:'Username must be 3–30 characters and use only letters, numbers, dots, underscores or hyphens.'});if(password!==confirmation)return res.status(400).json({error:'The password fields do not match.'});if(!token||token.length>200)return res.status(400).json({error:'Invalid registration link.'});const h=crypto.createHash('sha256').update(token).digest('hex'),db=await pool.connect();try{await db.query('BEGIN');const invite=(await db.query('SELECT i.id,i.user_id,i.expires_at,i.used_at,u.username FROM ct_registration_invites i JOIN ct_users u ON u.id=i.user_id WHERE i.token_hash=$1 FOR UPDATE OF i,u',[h])).rows[0];if(!invite){await db.query('ROLLBACK');return res.status(404).json({error:'This registration link is invalid.'});}if(invite.used_at){await db.query('ROLLBACK');return res.status(410).json({error:'This registration link has already been used.'});}if(new Date(invite.expires_at)<=new Date()){await db.query('ROLLBACK');return res.status(410).json({error:'This registration link has expired. Ask the administrator for a new link.'});}if(invite.username){await db.query('ROLLBACK');return res.status(409).json({error:'This account has already been registered.'});}const salt=crypto.randomBytes(16).toString('hex');const upd=await db.query('UPDATE ct_users SET username=$1,email=$2,salt=$3,passhash=$4,must_change_password=FALSE,temporary_password_enc=NULL WHERE id=$5 AND username IS NULL RETURNING id',[username,email,salt,hash(password,salt),invite.user_id]);if(!upd.rows[0]){await db.query('ROLLBACK');return res.status(409).json({error:'This account has already been registered.'});}await db.query('UPDATE ct_registration_invites SET used_at=NOW() WHERE id=$1',[invite.id]);await db.query('COMMIT');return res.json({ok:true,message:'Registration completed. You can now sign in using your username and password.'});}catch(e){await db.query('ROLLBACK');if(e.code==='23505')return res.status(409).json({error:e.constraint==='ct_users_email_unique'?'That email address is already registered.':'That username is already in use. Please choose another username.'});console.error('Registration completion failed:',e.message);return res.status(500).json({error:'Registration could not be completed. Please try again.'});}finally{db.release()}});
 app.use('/api',async(req,res,next)=>{

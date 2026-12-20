@@ -1832,7 +1832,22 @@ async function addAssessment(){try{await api('/assessments',{method:'POST',body:
 async function enterMarks(id){let d=await api('/assessments/'+id+'/marks?stream='+encodeURIComponent(selectedStream));$('view').innerHTML=head('Enter marks','Assessment: '+esc(nurseryClassNames.includes(cl())?String(d.assessment.title||'').replace(String(d.assessment.subject||''),nurserySubjectLabel(d.assessment.subject)):d.assessment.title)+' · '+esc(isP12()?p12SubjectLabel(d.assessment.subject):nurserySubjectLabel(d.assessment.subject))+' · Maximum '+d.assessment.max_score)+'<div class="card">'+(canEditSelected()?'<button data-csp-onclick="saveMarks('+id+')">Enter</button>':'')+' <button data-style-css="background:#64748b" data-csp-onclick="render()">Back</button><div id="markmsg"></div><div class="tablewrap"><table><tr><th>Pupil name</th><th>STR</th><th>Score</th><th>Remarks</th></tr>'+d.students.map(s=>'<tr><td>'+esc(String(s.full_name||'').toUpperCase())+'</td><td>'+esc(s.stream)+'</td><td><input type="number" min="0" max="'+d.assessment.max_score+'" step="0.5" id="s'+s.id+'" data-original="'+(s.score??'')+'" value="'+(s.score??'')+'"></td><td><input id="r'+s.id+'" value="'+esc(s.remarks)+'"></td></tr>').join('')+'</table></div>'+(canEditSelected()?'<button data-csp-onclick="saveMarks('+id+')">Enter</button>':'')+'</div>';$('view').dataset.ids=JSON.stringify(d.students.map(s=>s.id))}
 async function saveMarks(id){try{let ids=JSON.parse($('view').dataset.ids||'[]'),marks=ids.map(i=>({student_id:i,score:$('s'+i).value,remarks:$('r'+i).value})),clearing=marks.some(m=>m.score===''&&String($('s'+m.student_id).dataset.original||'')!=='');let confirmPassword;if(clearing){confirmPassword=await deletionPassword('You are clearing one or more existing marks.');if(!confirmPassword)return;}await api('/assessments/'+id+'/marks',{method:'POST',body:JSON.stringify({marks,...(confirmPassword?{confirmPassword}:{})})});alert('Marks saved successfully.');render()}catch(e){$('markmsg').textContent=e.message}}
 function clearLoginCredentials(){const username=$('username'),password=$('password');if(username)username.value='';if(password){password.value='';password.type='password';}const toggle=document.querySelector('#auth .password-toggle');if(toggle){toggle.innerHTML=passwordEyeIcons.hidden;toggle.setAttribute('aria-label','Show password');toggle.title='Show password';}if($('authmsg'))$('authmsg').innerHTML='';}
-async function logout(){try{await api('/logout',{method:'POST'});}finally{clearLoginCredentials();authScreen(false);}}
+async function logout(){
+ const buttons=[...document.querySelectorAll('.gss-top-meta button.logout,.nav-logout')];
+ buttons.forEach(button=>{button.setAttribute('aria-busy','true');if('disabled' in button)button.disabled=true;});
+ try{
+  clearLoginCredentials();
+  authScreen(false);
+  $('intro').textContent='Signing out…';
+  await api('/logout',{method:'POST'});
+  $('intro').textContent='You have been signed out.';
+ }catch(error){
+  console.error('Logout request failed:',error);
+  try{authScreen(false);$('intro').textContent='Sign-out could not be confirmed.';$('authmsg').innerHTML='<div class="msg" role="alert">Sign-out could not be confirmed. Please refresh the page and sign in again.</div>';}catch(uiError){console.error('Could not update sign-in screen:',uiError);}
+ }finally{
+  buttons.forEach(button=>{button.removeAttribute('aria-busy');if('disabled' in button)button.disabled=false;});
+ }
+}
 // Hide the BasicDeploy attribution in every in-app print flow, including notices inserted late by the host.
 let hostingPrintObserver=null;
 function suppressHostedPrintNotice(){
@@ -2087,6 +2102,27 @@ window.__kqpsDispatchLegacyEvent=function(source,element,event){
  for(const statement of splitTopLevel(fullSource,';'))run(statement);
 };
 
+
+// Direct, same-script logout binding: independent of the CSP legacy-event bridge.
+(function(){
+ const bindLogout=button=>{
+  if(button.dataset.kqpsDirectLogoutBound==='1')return;
+  button.dataset.kqpsDirectLogoutBound='1';
+  button.addEventListener('click',async event=>{
+   event.preventDefault();
+   event.stopImmediatePropagation();
+   if(button.dataset.kqpsDirectLogoutRunning==='1')return;
+   button.dataset.kqpsDirectLogoutRunning='1';
+   button.dataset.kqpsOldLabel=button.textContent.trim()||'Logout';
+   button.textContent='Signing out…';
+   try{await logout();}
+   catch(error){console.error('Direct logout handler failed:',error);alert('Logout could not be completed. Please reload the page and try again.');}
+   finally{button.dataset.kqpsDirectLogoutRunning='0';if(document.body.contains(button)){button.textContent=button.dataset.kqpsOldLabel;button.disabled=false;button.removeAttribute('aria-busy');}}
+  },true);
+ };
+ document.querySelectorAll('.gss-top-meta button.logout').forEach(bindLogout);
+ if(window.MutationObserver){new MutationObserver(()=>document.querySelectorAll('.gss-top-meta button.logout').forEach(bindLogout)).observe(document.body,{childList:true,subtree:true});}
+})();
 </script>
 <style id="school-wide-marks-print-standard">
 @page { size: auto; margin: 10mm 5mm 10mm !important; }
@@ -2412,6 +2448,7 @@ window.__kqpsDispatchLegacyEvent=function(source,element,event){
     window.addEventListener('load',()=>{const current=view();if(current)ro.observe(current);},{once:true});
   }
   window.addEventListener('beforeprint',function(){
+    if(window.__kqpsUniversalPrintRules)return;
     const node=view();
     if(!node||!document.body.classList.contains('assessment-print-page'))return;
     const table=document.querySelector('#view #marksTable');
@@ -2454,6 +2491,7 @@ window.__kqpsDispatchLegacyEvent=function(source,element,event){
     return null;
   }
   window.addEventListener('beforeprint',function(){
+    if(window.__kqpsUniversalPrintRules)return;
     const node=target(); if(!node)return;
     const table=node.querySelector('table');
     const width=Math.max(node.scrollWidth||0,Math.ceil(node.getBoundingClientRect().width||0),table?Math.max(table.scrollWidth||0,Math.ceil(table.getBoundingClientRect().width||0)):0);
@@ -2552,5 +2590,5 @@ window.__kqpsDispatchLegacyEvent=function(source,element,event){
  }
 })();
 </script>
-<script src="/csp-event-bridge.js"></script>
-<script src="/inline-style-bridge.js" defer></script></body></html>
+<script src="/csp-event-bridge.js"></script><script src="/logout-button.js" defer></script>
+<script src="/inline-style-bridge.js" defer></script><script src="/universal-print-rules.js" defer></script></body></html>
