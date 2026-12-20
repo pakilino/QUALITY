@@ -74,6 +74,19 @@ app.use((req,res,next)=>{
  next();
 });
 // BasicDeploy terminates HTTPS at one trusted proxy; set this before IP-based throttling.
+// Optional password gate used only by isolated KQPS test deployments.
+const TEST_ACCESS_PASSWORD=process.env.TEST_ACCESS_PASSWORD||'';
+if(TEST_ACCESS_PASSWORD){
+ app.use((req,res,next)=>{
+  const header=String(req.headers.authorization||'');
+  if(!header.startsWith('Basic ')){res.setHeader('WWW-Authenticate','Basic realm="KQPS print test", charset="UTF-8"');return res.status(401).type('text/plain').send('Test access required.');}
+  let supplied='';
+  try{const decoded=Buffer.from(header.slice(6),'base64').toString('utf8');const split=decoded.indexOf(':');if(split>=0)supplied=decoded.slice(split+1);}catch{}
+  const expected=Buffer.from(TEST_ACCESS_PASSWORD,'utf8'),actual=Buffer.from(supplied,'utf8');
+  if(actual.length!==expected.length||!crypto.timingSafeEqual(actual,expected)){res.setHeader('WWW-Authenticate','Basic realm="KQPS print test", charset="UTF-8"');return res.status(401).type('text/plain').send('Test access required.');}
+  next();
+ });
+}
 app.set('trust proxy',1);
 let SESSION_SECRET=process.env.SESSION_SECRET;
 if(!SESSION_SECRET){try{SESSION_SECRET=readFileSync(new URL('./.session-secret',import.meta.url),'utf8').trim();}catch(e){if(e.code!=='ENOENT')throw e;}}
@@ -115,7 +128,7 @@ app.use(session({name:SESSION_COOKIE_NAME,secret:SESSION_SECRET,resave:false,sav
 // Revoke other active sessions after password changes or administrator resets.
 async function revokeUserSessions(userId,exceptSid=null){const result=await pool.query("DELETE FROM user_sessions WHERE (sess::jsonb->'user'->>'id')=$1 AND ($2::text IS NULL OR sid<>$2)",[String(userId),exceptSid]);return result.rowCount;}
 // CSRF defence: only accept browser state-changing requests from this app's origin.
-const TRUSTED_APP_ORIGIN='https://4ebwo9yw.basicdeploy.com';
+const TRUSTED_APP_ORIGIN=process.env.TRUSTED_APP_ORIGIN||'https://4ebwo9yw.basicdeploy.com';
 app.use((req,res,next)=>{
  if(!['POST','PUT','PATCH','DELETE'].includes(req.method))return next();
  // Native Android Google sign-in is authenticated by a Google-signed ID token
