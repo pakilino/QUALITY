@@ -1833,17 +1833,17 @@ async function enterMarks(id){let d=await api('/assessments/'+id+'/marks?stream=
 async function saveMarks(id){try{let ids=JSON.parse($('view').dataset.ids||'[]'),marks=ids.map(i=>({student_id:i,score:$('s'+i).value,remarks:$('r'+i).value})),clearing=marks.some(m=>m.score===''&&String($('s'+m.student_id).dataset.original||'')!=='');let confirmPassword;if(clearing){confirmPassword=await deletionPassword('You are clearing one or more existing marks.');if(!confirmPassword)return;}await api('/assessments/'+id+'/marks',{method:'POST',body:JSON.stringify({marks,...(confirmPassword?{confirmPassword}:{})})});alert('Marks saved successfully.');render()}catch(e){$('markmsg').textContent=e.message}}
 function clearLoginCredentials(){const username=$('username'),password=$('password');if(username)username.value='';if(password){password.value='';password.type='password';}const toggle=document.querySelector('#auth .password-toggle');if(toggle){toggle.innerHTML=passwordEyeIcons.hidden;toggle.setAttribute('aria-label','Show password');toggle.title='Show password';}if($('authmsg'))$('authmsg').innerHTML='';}
 async function logout(){
- const buttons=[...document.querySelectorAll('.logout,.nav-logout')].filter(el=>el.textContent.trim().toLowerCase()==='logout'||el.classList.contains('nav-logout'));
+ const buttons=[...document.querySelectorAll('.gss-top-meta button.logout,.nav-logout')];
  buttons.forEach(button=>{button.setAttribute('aria-busy','true');if('disabled' in button)button.disabled=true;});
- clearLoginCredentials();
- authScreen(false);
- $('intro').textContent='Signing out…';
  try{
+  clearLoginCredentials();
+  authScreen(false);
+  $('intro').textContent='Signing out…';
   await api('/logout',{method:'POST'});
   $('intro').textContent='You have been signed out.';
  }catch(error){
   console.error('Logout request failed:',error);
-  $('authmsg').innerHTML='<div class="msg" role="alert">Sign-out could not be confirmed. Please refresh the page and sign in again.</div>';
+  try{authScreen(false);$('intro').textContent='Sign-out could not be confirmed.';$('authmsg').innerHTML='<div class="msg" role="alert">Sign-out could not be confirmed. Please refresh the page and sign in again.</div>';}catch(uiError){console.error('Could not update sign-in screen:',uiError);}
  }finally{
   buttons.forEach(button=>{button.removeAttribute('aria-busy');if('disabled' in button)button.disabled=false;});
  }
@@ -2102,6 +2102,27 @@ window.__kqpsDispatchLegacyEvent=function(source,element,event){
  for(const statement of splitTopLevel(fullSource,';'))run(statement);
 };
 
+
+// Direct, same-script logout binding: independent of the CSP legacy-event bridge.
+(function(){
+ const bindLogout=button=>{
+  if(button.dataset.kqpsDirectLogoutBound==='1')return;
+  button.dataset.kqpsDirectLogoutBound='1';
+  button.addEventListener('click',async event=>{
+   event.preventDefault();
+   event.stopImmediatePropagation();
+   if(button.dataset.kqpsDirectLogoutRunning==='1')return;
+   button.dataset.kqpsDirectLogoutRunning='1';
+   button.dataset.kqpsOldLabel=button.textContent.trim()||'Logout';
+   button.textContent='Signing out…';
+   try{await logout();}
+   catch(error){console.error('Direct logout handler failed:',error);alert('Logout could not be completed. Please reload the page and try again.');}
+   finally{button.dataset.kqpsDirectLogoutRunning='0';if(document.body.contains(button)){button.textContent=button.dataset.kqpsOldLabel;button.disabled=false;button.removeAttribute('aria-busy');}}
+  },true);
+ };
+ document.querySelectorAll('.gss-top-meta button.logout').forEach(bindLogout);
+ if(window.MutationObserver){new MutationObserver(()=>document.querySelectorAll('.gss-top-meta button.logout').forEach(bindLogout)).observe(document.body,{childList:true,subtree:true});}
+})();
 </script>
 <style id="school-wide-marks-print-standard">
 @page { size: auto; margin: 10mm 5mm 10mm !important; }
