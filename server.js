@@ -78,6 +78,9 @@ app.use((req,res,next)=>{
 const TEST_ACCESS_PASSWORD=process.env.TEST_ACCESS_PASSWORD||'';
 if(TEST_ACCESS_PASSWORD){
  app.use((req,res,next)=>{
+  // Logout must remain callable from the authenticated test page even when
+  // the browser does not attach its HTTP Basic credentials to fetch().
+  if(req.method==='POST'&&req.path==='/api/logout')return next();
   const header=String(req.headers.authorization||'');
   if(!header.startsWith('Basic ')){res.setHeader('WWW-Authenticate','Basic realm="KQPS print test", charset="UTF-8"');return res.status(401).type('text/plain').send('Test access required.');}
   let supplied='';
