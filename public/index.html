@@ -2412,6 +2412,7 @@ window.__kqpsDispatchLegacyEvent=function(source,element,event){
     window.addEventListener('load',()=>{const current=view();if(current)ro.observe(current);},{once:true});
   }
   window.addEventListener('beforeprint',function(){
+    if(window.__kqpsUniversalPrintRules)return;
     const node=view();
     if(!node||!document.body.classList.contains('assessment-print-page'))return;
     const table=document.querySelector('#view #marksTable');
@@ -2454,6 +2455,7 @@ window.__kqpsDispatchLegacyEvent=function(source,element,event){
     return null;
   }
   window.addEventListener('beforeprint',function(){
+    if(window.__kqpsUniversalPrintRules)return;
     const node=target(); if(!node)return;
     const table=node.querySelector('table');
     const width=Math.max(node.scrollWidth||0,Math.ceil(node.getBoundingClientRect().width||0),table?Math.max(table.scrollWidth||0,Math.ceil(table.getBoundingClientRect().width||0)):0);
