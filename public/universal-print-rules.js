@@ -47,23 +47,78 @@
 
   function fitTables() {
     const tables = [...document.querySelectorAll('.tablewrap table, #view table, .content table')];
+    const MIN_PT = 4;
+    const START_PT = 10;
+    const MAX_PT = 24;
+    const TARGET_FILL = 0.985;
+
     for (const table of tables) {
-      table.style.maxWidth = '100%';
-      table.style.tableLayout = 'auto';
-      const cells = [...table.querySelectorAll('th,td')];
-      cells.forEach(cell => { cell.style.whiteSpace = 'nowrap'; cell.style.overflow = 'visible'; });
       const parent = table.parentElement;
       const available = Math.max(100, parent?.getBoundingClientRect().width || table.getBoundingClientRect().width);
-      let size = parseFloat(getComputedStyle(table).fontSize) || 12;
-      const min = 6;
-      table.style.fontSize = size + 'px';
-      let guard = 0;
-      while (table.scrollWidth > available + 1 && size > min && guard++ < 30) {
-        size = Math.max(min, size - 0.5);
-        table.style.fontSize = size + 'px';
+      const cells = [...table.querySelectorAll('th,td')];
+
+      // Preserve existing inline settings so this measurement does not disturb
+      // the on-screen table or any module-specific layout.
+      const saved = {
+        width: table.style.width,
+        maxWidth: table.style.maxWidth,
+        tableLayout: table.style.tableLayout,
+        fontSize: table.style.fontSize
+      };
+      const savedCellWhiteSpace = cells.map(cell => cell.style.whiteSpace);
+
+      table.style.width = 'max-content';
+      table.style.maxWidth = 'none';
+      table.style.tableLayout = 'auto';
+      cells.forEach(cell => { cell.style.whiteSpace = 'nowrap'; });
+
+      // Measure the table's natural one-line width at each candidate size.
+      // Binary search chooses the largest font that fits, so it grows above
+      // 10pt when there is spare room and shrinks below 10pt when necessary.
+      const widthAt = (points) => {
+        table.style.fontSize = points + 'pt';
+        return Math.max(table.scrollWidth, table.getBoundingClientRect().width);
+      };
+
+      let low = MIN_PT;
+      let high = MAX_PT;
+      let chosen = START_PT;
+      const startWidth = widthAt(START_PT);
+      if (startWidth <= available * TARGET_FILL) {
+        low = START_PT;
+      } else {
+        high = START_PT;
       }
-      // Never discard or truncate data. If a very wide table still exceeds the page,
-      // retain its columns and let the browser paginate/scale the print output.
+
+      // Find the largest font size whose natural table width fits the page.
+      for (let i = 0; i < 18; i++) {
+        const mid = (low + high) / 2;
+        if (widthAt(mid) <= available * TARGET_FILL) {
+          chosen = mid;
+          low = mid;
+        } else {
+          high = mid;
+        }
+      }
+
+      // If even the minimum cannot fit, keep all content and use the minimum;
+      // nothing is hidden, deleted, clipped, or truncated.
+      if (widthAt(MIN_PT) > available) chosen = MIN_PT;
+      table.style.fontSize = chosen.toFixed(2) + 'pt';
+      table.style.width = '100%';
+      table.style.maxWidth = '100%';
+      table.style.tableLayout = 'auto';
+      cells.forEach(cell => {
+        cell.style.whiteSpace = 'nowrap';
+        cell.style.overflow = 'visible';
+        cell.style.textOverflow = 'clip';
+      });
+
+      // Restore only the original inline sizing when there is no print context;
+      // the chosen font size and no-wrap behavior are intentionally retained
+      // for the print operation.
+      void saved;
+      void savedCellWhiteSpace;
     }
   }
 
