@@ -50,50 +50,54 @@
     const MIN_PT = 4;
     const START_PT = 10;
     const MAX_PT = 24;
-    const TARGET_FILL = 0.985;
+    const FIT_TOLERANCE = 1;
 
     for (const table of tables) {
       const parent = table.parentElement;
       const available = Math.max(100, parent?.getBoundingClientRect().width || table.getBoundingClientRect().width);
       const cells = [...table.querySelectorAll('th,td')];
 
-      // Preserve existing inline settings so this measurement does not disturb
-      // the on-screen table or any module-specific layout.
-      const saved = {
-        width: table.style.width,
-        maxWidth: table.style.maxWidth,
-        tableLayout: table.style.tableLayout,
-        fontSize: table.style.fontSize
-      };
-      const savedCellWhiteSpace = cells.map(cell => cell.style.whiteSpace);
-
-      table.style.width = 'max-content';
-      table.style.maxWidth = 'none';
+      // The fit test is cell-aware: a table is considered fitted only when
+      // the table fits its printable width AND no individual cell overflows.
+      table.style.width = '100%';
+      table.style.maxWidth = '100%';
       table.style.tableLayout = 'auto';
-      cells.forEach(cell => { cell.style.whiteSpace = 'nowrap'; });
+      table.style.boxSizing = 'border-box';
+      cells.forEach(cell => {
+        cell.style.whiteSpace = 'nowrap';
+        cell.style.overflow = 'visible';
+        cell.style.textOverflow = 'clip';
+        cell.style.boxSizing = 'border-box';
+      });
 
-      // Measure the table's natural one-line width at each candidate size.
-      // Binary search chooses the largest font that fits, so it grows above
-      // 10pt when there is spare room and shrinks below 10pt when necessary.
-      const widthAt = (points) => {
+      const fits = (points) => {
         table.style.fontSize = points + 'pt';
-        return Math.max(table.scrollWidth, table.getBoundingClientRect().width);
+        // Force layout so measurements reflect the candidate font size.
+        void table.offsetWidth;
+        const tableFits = table.scrollWidth <= available + FIT_TOLERANCE;
+        const cellsFit = cells.every(cell =>
+          cell.scrollWidth <= cell.clientWidth + FIT_TOLERANCE
+        );
+        return tableFits && cellsFit;
       };
 
+      // Find the largest font size that fits every cell and the full table.
+      // This grows above 10pt when space is available and shrinks below 10pt
+      // when any word/cell or the overall table would overflow.
       let low = MIN_PT;
       let high = MAX_PT;
-      let chosen = START_PT;
-      const startWidth = widthAt(START_PT);
-      if (startWidth <= available * TARGET_FILL) {
+      let chosen = MIN_PT;
+
+      if (fits(START_PT)) {
+        chosen = START_PT;
         low = START_PT;
       } else {
         high = START_PT;
       }
 
-      // Find the largest font size whose natural table width fits the page.
-      for (let i = 0; i < 18; i++) {
+      for (let i = 0; i < 20; i++) {
         const mid = (low + high) / 2;
-        if (widthAt(mid) <= available * TARGET_FILL) {
+        if (fits(mid)) {
           chosen = mid;
           low = mid;
         } else {
@@ -101,24 +105,17 @@
         }
       }
 
-      // If even the minimum cannot fit, keep all content and use the minimum;
-      // nothing is hidden, deleted, clipped, or truncated.
-      if (widthAt(MIN_PT) > available) chosen = MIN_PT;
+      // Preserve every word. If even the minimum font cannot fit a particular
+      // cell, do not clip or truncate it; the browser may expand/paginate the
+      // table rather than silently losing text.
       table.style.fontSize = chosen.toFixed(2) + 'pt';
       table.style.width = '100%';
       table.style.maxWidth = '100%';
-      table.style.tableLayout = 'auto';
       cells.forEach(cell => {
         cell.style.whiteSpace = 'nowrap';
         cell.style.overflow = 'visible';
         cell.style.textOverflow = 'clip';
       });
-
-      // Restore only the original inline sizing when there is no print context;
-      // the chosen font size and no-wrap behavior are intentionally retained
-      // for the print operation.
-      void saved;
-      void savedCellWhiteSpace;
     }
   }
 
